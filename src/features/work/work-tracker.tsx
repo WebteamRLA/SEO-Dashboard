@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, CalendarDays, ChevronsUpDown, KanbanSquare, List } from "lucide-react";
 import { RankedBars } from "@/components/charts/ranked-bars";
 import { ExternalLink } from "@/components/data/external-link";
 import { cn } from "@/lib/utils";
@@ -11,6 +11,7 @@ import { MetricCard, MetricGrid } from "@/components/data/metric-card";
 import { Panel } from "@/components/data/panel";
 import { ProgressBar } from "@/components/data/progress-bar";
 import { SearchInput } from "@/components/data/search-input";
+import { SegmentedControl } from "@/components/data/segmented-control";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
 import { toProgress } from "@/lib/domain/progress";
@@ -144,6 +145,104 @@ function TaskLine({ row }: { row: TaskRow }) {
   );
 }
 
+type TaskView = "list" | "board";
+const VIEW_KEY = "rla.tasks.view";
+
+/** The board's columns: the list's groups side by side, in the same tones. */
+const BOARD_LIMIT = { todo: 50, inProgress: 50, completed: 15 } as const;
+
+function TaskCard({ row }: { row: TaskRow }) {
+  const done = row.status === "completed";
+  return (
+    <article className="group relative flex flex-col gap-1.5 rounded-[10px] border border-input bg-card px-3 py-2.5 transition-colors hover:border-[#C9CED6] hover:bg-[#FCFCFD]">
+      {/* The title link stretches over the card, so a click anywhere opens the task in Teamwork. */}
+      <ExternalLink
+        href={row.url}
+        className="text-[13px] leading-[1.35] font-semibold text-ink after:absolute after:inset-0 after:rounded-[10px] group-hover:text-primary"
+      >
+        {row.name}
+      </ExternalLink>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Tag className="h-5 text-[11px]">{row.category}</Tag>
+      </div>
+      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-quiet">
+        <span className="min-w-0 truncate">{row.assigneeName}</span>
+        <span className="flex shrink-0 items-center gap-1 tabular-nums">
+          <CalendarDays className="size-3" aria-hidden />
+          <span className="sr-only">{done ? "Completed " : "Due "}</span>
+          {formatDate(done ? row.completedDate ?? row.dueDate : row.dueDate)}
+        </span>
+      </div>
+    </article>
+  );
+}
+
+function TaskBoard({
+  groups,
+  showAll,
+  onToggle,
+}: {
+  groups: { id: GroupId; name: string; rows: TaskRow[] }[];
+  showAll: Record<GroupId, boolean>;
+  onToggle: (id: GroupId) => void;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label="Task board, scroll sideways on small screens"
+      tabIndex={0}
+      className="scroll-thin overflow-x-auto px-5 pt-4 pb-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <div className="grid min-w-[760px] grid-cols-3 items-start gap-4">
+        {groups.map((group) => {
+          const style = GROUP_TONE[group.id];
+          const visible = showAll[group.id] ? group.rows : group.rows.slice(0, BOARD_LIMIT[group.id]);
+          const headingId = `task-column-${group.id}`;
+          return (
+            <section
+              key={group.id}
+              aria-labelledby={headingId}
+              className="flex max-h-[calc(100dvh-12rem)] min-h-40 flex-col gap-2 rounded-xl border border-border bg-[#F9FAFB] p-2.5"
+            >
+              <header className={cn("relative flex items-center gap-2 overflow-hidden rounded-lg px-2.5 py-1.5", style.row)}>
+                <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", style.bar)} />
+                <h3 id={headingId} className={cn("text-xs font-bold tracking-[0.06em] uppercase", style.label)}>
+                  {group.name}
+                </h3>
+                <span className={cn("ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums", style.count)}>
+                  {group.rows.length}
+                  <span className="sr-only"> {group.rows.length === 1 ? "task" : "tasks"}</span>
+                </span>
+              </header>
+              <ul className="scroll-thin relative -mx-1 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-1 pb-0.5">
+                {group.rows.length === 0 ? (
+                  <li className="px-1 py-3.5 text-center text-xs text-ink-quiet">No tasks</li>
+                ) : (
+                  visible.map((row) => (
+                    <li key={row.id}>
+                      <TaskCard row={row} />
+                    </li>
+                  ))
+                )}
+              </ul>
+              {group.rows.length > BOARD_LIMIT[group.id] ? (
+                <button
+                  type="button"
+                  onClick={() => onToggle(group.id)}
+                  aria-expanded={showAll[group.id]}
+                  className="self-start px-1 text-[13px] font-medium text-primary hover:underline"
+                >
+                  {showAll[group.id] ? "Show fewer" : `Show all ${formatNumber(group.rows.length)}`}
+                </button>
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function WorkTracker({
   rows,
   counts,
@@ -158,6 +257,25 @@ export function WorkTracker({
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState(ALL);
   const [category, setCategory] = useState(ALL);
+  const [view, setView] = useState<TaskView>("list");
+
+  // Remember the view on this browser. Storage can be blocked; the list is the fallback.
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after hydration, so server and client first render match
+      if (window.localStorage.getItem(VIEW_KEY) === "board") setView("board");
+    } catch {
+      // No storage: stay on the list.
+    }
+  }, []);
+  function changeView(next: TaskView) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // No storage: the choice lasts until the page is left.
+    }
+  }
 
   // Categories come from the data, so the filter matches the real task lists.
   const categoryOptions = useMemo(() => {
@@ -220,6 +338,17 @@ export function WorkTracker({
         id="tasks"
         title="Tasks"
         description={`Live from Teamwork · ${periodText}`}
+        actions={
+          <SegmentedControl
+            label="Task view"
+            value={view}
+            onChange={changeView}
+            options={[
+              { value: "list", label: "List", icon: List },
+              { value: "board", label: "Board", icon: KanbanSquare },
+            ]}
+          />
+        }
         toolbar={
           <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:items-center">
             <SearchInput value={query} onChange={setQuery} placeholder="Search tasks, projects, people" />
@@ -244,6 +373,12 @@ export function WorkTracker({
                 ? "Pick another period from the selector in the top bar."
                 : "Try a different search, status, or category."
             }
+          />
+        ) : view === "board" ? (
+          <TaskBoard
+            groups={groups}
+            showAll={showAll}
+            onToggle={(id) => setShowAll((current) => ({ ...current, [id]: !current[id] }))}
           />
         ) : (
           <div className="overflow-x-auto">
