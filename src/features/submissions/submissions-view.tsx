@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, FileInput } from "lucide-react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Check, ChevronRight, FileInput, Tag } from "lucide-react";
+import { toast } from "sonner";
 import { RankedBars } from "@/components/charts/ranked-bars";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
@@ -11,12 +13,86 @@ import { Panel } from "@/components/data/panel";
 import { SearchInput } from "@/components/data/search-input";
 import { StatusBadge } from "@/components/data/status-badge";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { isWithin, type DateRange } from "@/lib/date-range";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { FormSubmission } from "@/lib/types";
 import { emailLink, Fields, websiteLink } from "@/features/leads/lead-detail";
 import { ACTIVE_FILTER_CLASS, ClearFiltersButton, plural, ToolbarTextButton } from "@/features/leads/lead-ui";
+import { setSubmissionLead } from "@/server/submissions/actions";
+import { cn } from "@/lib/utils";
+
+const LEAD_FILTER = [
+  { value: "leads", label: "Leads" },
+  { value: "not-leads", label: "Not leads" },
+];
+
+/** Tag or untag a submission as a lead. Shows the new state at once and rolls back on failure. */
+function useLeadTagging() {
+  const router = useRouter();
+  const [overrides, setOverrides] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [, startTransition] = useTransition();
+
+  function toggle(submission: FormSubmission) {
+    const next = !(overrides[submission.id] ?? submission.isLead);
+    setOverrides((current) => ({ ...current, [submission.id]: next }));
+    setBusy((current) => ({ ...current, [submission.id]: true }));
+    startTransition(async () => {
+      const result = await setSubmissionLead(submission.id, next);
+      setBusy((current) => ({ ...current, [submission.id]: false }));
+      if (!result.ok) {
+        setOverrides((current) => ({ ...current, [submission.id]: !next }));
+        toast.error(result.error);
+        return;
+      }
+      toast.success(next ? `${sender(submission)} added to Leads` : `${sender(submission)} removed from Leads`);
+      router.refresh();
+    });
+  }
+
+  return {
+    isLead: (submission: FormSubmission) => overrides[submission.id] ?? submission.isLead,
+    isBusy: (submission: FormSubmission) => busy[submission.id] === true,
+    toggle,
+  };
+}
+
+/** The lead tag on a submission: "Tag as lead" until tagged, then a green "Lead" that untags on click. */
+function LeadTagButton({
+  tagged,
+  busy,
+  onClick,
+  size = "sm",
+}: {
+  tagged: boolean;
+  busy: boolean;
+  onClick: () => void;
+  size?: "sm" | "default";
+}) {
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size={size}
+      disabled={busy}
+      aria-pressed={tagged}
+      title={tagged ? "Remove from Leads" : "Add to Leads"}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      className={cn(
+        "whitespace-nowrap",
+        tagged && "border-[var(--tile-green)] bg-tone-good-bg text-tone-good-fg hover:bg-tone-good-bg hover:text-tone-good-fg",
+      )}
+    >
+      {tagged ? <Check aria-hidden /> : <Tag aria-hidden />}
+      {tagged ? "Lead" : "Tag as lead"}
+    </Button>
+  );
+}
 
 /** Who sent it: their name, else their email, else the form's own number. */
 function sender(submission: FormSubmission): string {
@@ -43,7 +119,10 @@ function matches(submission: FormSubmission, query: string): boolean {
   return haystack.includes(query);
 }
 
-function columns(open: (submission: FormSubmission) => void): Column<FormSubmission>[] {
+function columns(
+  open: (submission: FormSubmission) => void,
+  tagging: ReturnType<typeof useLeadTagging>,
+): Column<FormSubmission>[] {
   return [
     {
       id: "name",
@@ -105,6 +184,18 @@ function columns(open: (submission: FormSubmission) => void): Column<FormSubmiss
       ),
     },
     {
+      id: "lead",
+      header: "Lead",
+      sortValue: (submission) => (tagging.isLead(submission) ? 1 : 0),
+      cell: (submission) => (
+        <LeadTagButton
+          tagged={tagging.isLead(submission)}
+          busy={tagging.isBusy(submission)}
+          onClick={() => tagging.toggle(submission)}
+        />
+      ),
+    },
+    {
       id: "open",
       header: "Open submission",
       srOnlyHeader: true,
@@ -130,6 +221,8 @@ export function SubmissionsView({
 }) {
   const [search, setSearch] = useState("");
   const [form, setForm] = useState(ALL);
+  const [leadFilter, setLeadFilter] = useState(ALL);
+  const tagging = useLeadTagging();
   const [showSpam, setShowSpam] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -160,20 +253,26 @@ export function SubmissionsView({
   const rows = useMemo(
     () =>
       (showSpam ? inPeriod : genuine).filter(
-        (submission) => (form === ALL || submission.formName === form) && matches(submission, query),
+        (submission) =>
+          (form === ALL || submission.formName === form) &&
+          (leadFilter === ALL || tagging.isLead(submission) === (leadFilter === "leads")) &&
+          matches(submission, query),
       ),
-    [inPeriod, genuine, showSpam, form, query],
+    // `tagging` changes every render; its answers only change with the overrides it holds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [inPeriod, genuine, showSpam, form, leadFilter, query, tagging.isLead],
   );
 
-  const filtered = query !== "" || form !== ALL;
+  const filtered = query !== "" || form !== ALL || leadFilter !== ALL;
   function clearFilters() {
     setSearch("");
     setForm(ALL);
+    setLeadFilter(ALL);
   }
 
-  const withEmail = genuine.filter((submission) => submission.email).length;
+  const taggedCount = genuine.filter((submission) => tagging.isLead(submission)).length;
   const opened = openId ? submissions.find((submission) => submission.id === openId) ?? null : null;
-  const tableColumns = useMemo(() => columns((submission) => setOpenId(submission.id)), []);
+  const tableColumns = columns((submission) => setOpenId(submission.id), tagging);
 
   return (
     <PageBody>
@@ -192,9 +291,10 @@ export function SubmissionsView({
           detail={byForm[0] ? `Most used: ${byForm[0].label}` : "No forms sent yet"}
         />
         <MetricCard
-          label="With an email"
-          value={withEmail.toLocaleString("en-US")}
-          detail="Can be replied to"
+          tone="amber"
+          label="Tagged as leads"
+          value={taggedCount.toLocaleString("en-US")}
+          detail="Shown in the Leads section"
         />
         <MetricCard label="Spam" value={spamCount.toLocaleString("en-US")} detail="Caught and hidden" />
       </MetricGrid>
@@ -210,7 +310,7 @@ export function SubmissionsView({
       <Panel
         id="all-submissions"
         title="All submissions"
-        description={`Forms sent from the website in this period (${periodText}), newest first.`}
+        description={`Forms sent from the website in this period (${periodText}), newest first. Tag a submission as a lead to add it to Leads.`}
         flush
         toolbar={
           <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:items-center">
@@ -222,6 +322,14 @@ export function SubmissionsView({
               options={formOptions}
               onChange={setForm}
               className={form !== ALL ? ACTIVE_FILTER_CLASS : undefined}
+            />
+            <FilterSelect
+              label="Filter by lead tag"
+              allLabel="Leads and not"
+              value={leadFilter}
+              options={LEAD_FILTER}
+              onChange={setLeadFilter}
+              className={leadFilter !== ALL ? ACTIVE_FILTER_CLASS : undefined}
             />
             {filtered ? <ClearFiltersButton onClick={clearFilters} /> : null}
             <div className="flex items-center gap-3 text-xs text-ink-quiet sm:ml-auto">
@@ -259,7 +367,7 @@ export function SubmissionsView({
         )}
       </Panel>
 
-      <SubmissionDrawer submission={opened} onClose={() => setOpenId(null)} />
+      <SubmissionDrawer submission={opened} tagging={tagging} onClose={() => setOpenId(null)} />
     </PageBody>
   );
 }
@@ -274,7 +382,15 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** One submission's answers, in a panel from the right, like a lead. */
-function SubmissionDrawer({ submission, onClose }: { submission: FormSubmission | null; onClose: () => void }) {
+function SubmissionDrawer({
+  submission,
+  tagging,
+  onClose,
+}: {
+  submission: FormSubmission | null;
+  tagging: ReturnType<typeof useLeadTagging>;
+  onClose: () => void;
+}) {
   return (
     <Sheet open={Boolean(submission)} onOpenChange={(open) => (open ? null : onClose())}>
       <SheetContent
@@ -294,7 +410,14 @@ function SubmissionDrawer({ submission, onClose }: { submission: FormSubmission 
                   {submission.submittedAt ? ` · ${formatDateTime(submission.submittedAt)}` : ""}
                 </SheetDescription>
               </div>
-              {submission.spam ? <StatusBadge tone="critical" label="Spam" className="w-fit" /> : null}
+              <div className="flex flex-wrap items-center gap-2">
+                <LeadTagButton
+                  tagged={tagging.isLead(submission)}
+                  busy={tagging.isBusy(submission)}
+                  onClick={() => tagging.toggle(submission)}
+                />
+                {submission.spam ? <StatusBadge tone="critical" label="Spam" /> : null}
+              </div>
             </header>
 
             <Section title="Contact">

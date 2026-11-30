@@ -85,11 +85,8 @@ export const NAVIGATION: NavGroup[] = [
     label: "Leads",
     icon: Inbox,
     section: "results",
-    // List and Pipeline switch with a toggle inside the page, as in the design.
-    items: [
-      { label: "Lead Inbox", tabLabel: "List", href: "/leads", periodScoped: true },
-      { label: "Lead Pipeline", tabLabel: "Pipeline", href: "/leads/pipeline", periodScoped: true },
-    ],
+    // Website submissions tagged as leads on the Submissions page.
+    items: [{ label: "Lead Inbox", href: "/leads", periodScoped: true }],
   },
   {
     id: "revenue",
@@ -166,7 +163,7 @@ export interface ActiveNav {
 
 /**
  * Finds the nav entry for a path. The longest matching href wins, so
- * `/leads/pipeline` resolves to the pipeline and `/leads/abc` to the inbox.
+ * `/ai-agents/content` resolves to that agent and `/leads/abc` to the inbox.
  */
 export function findActiveNav(pathname: string): ActiveNav | null {
   let best: ActiveNav | null = null;

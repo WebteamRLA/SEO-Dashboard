@@ -2,9 +2,7 @@
 
 import {
   Globe,
-  KanbanSquare,
   Link2,
-  List,
   Mail,
   MousePointerClick,
   Search,
@@ -13,7 +11,6 @@ import {
   Presentation,
   type LucideIcon,
 } from "lucide-react";
-import { SegmentedControl } from "@/components/data/segmented-control";
 import { CURRENCY } from "@/lib/format";
 import type { LeadSource, PipelineStage, StatusTone } from "@/lib/types";
 import { STAGE_META } from "@/lib/domain/leads";
@@ -82,20 +79,6 @@ export function formatMoneyShort(value: number): string {
 
 export function plural(count: number, word: string, pluralWord = `${word}s`): string {
   return `${count} ${count === 1 ? word : pluralWord}`;
-}
-
-/** List | Pipeline. Each view has its own route, so the options are links. */
-export function LeadViewSwitch({ view }: { view: "list" | "pipeline" }) {
-  return (
-    <SegmentedControl
-      label="Lead view"
-      value={view}
-      options={[
-        { value: "list", label: "List", icon: List, href: "/leads" },
-        { value: "pipeline", label: "Pipeline", icon: KanbanSquare, href: "/leads/pipeline" },
-      ]}
-    />
-  );
 }
 
 /** The design's quiet text toggle at the right of the toolbar, e.g. "Show spam (3)". */

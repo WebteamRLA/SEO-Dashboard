@@ -22,4 +22,9 @@ export interface FormSubmission {
   pageUrl: string | null;
   /** Every answer, in form order. */
   fields: SubmissionField[];
+  /** Tagged as a lead: it then shows in the Leads section. */
+  isLead: boolean;
+  leadTaggedAt: ISODateTime | null;
+  /** Who tagged it, by name. */
+  leadTaggedBy: string | null;
 }

@@ -9,7 +9,6 @@ import type { Lead, RevenueBySource } from "@/lib/types";
 import { useLeads } from "./leads-store";
 import { formatMoneyShort, plural } from "./lead-ui";
 
-const OPEN_STAGES = new Set<Lead["stage"]>(["new", "contacted", "meeting", "proposal"]);
 const SEARCH_AND_AI = new Set<Lead["attribution"]["source"]>(["Organic Search", "AI Search"]);
 
 function summarise(leads: readonly Lead[]) {
@@ -19,10 +18,9 @@ function summarise(leads: readonly Lead[]) {
   return {
     total: genuine.length,
     fromSearchAndAi: genuine.filter((lead) => SEARCH_AND_AI.has(lead.attribution.source)).length,
-    open: genuine.filter((lead) => OPEN_STAGES.has(lead.stage)).length,
-    proposals: genuine.filter((lead) => lead.stage === "proposal").length,
-    won: genuine.filter((lead) => lead.stage === "won").length,
-    lost: genuine.filter((lead) => lead.stage === "lost").length,
+    fromAi: genuine.filter((lead) => lead.attribution.source === "AI Search").length,
+    referrals: genuine.filter((lead) => lead.attribution.source === "Referral").length,
+    unknown: genuine.filter((lead) => lead.attribution.source === "Unknown").length,
     sources: [...bySource.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([source, count]) => ({
@@ -34,11 +32,10 @@ function summarise(leads: readonly Lead[]) {
 }
 
 /**
- * The top of the Leads pages: four KPI tiles and where leads came from,
- * whatever the filters below are set to. With `range` (List and Pipeline both
- * pass the topbar period) it covers leads added in that period; without it,
- * every card on the board. Teamwork has no deal values, so the tiles count
- * leads rather than money.
+ * The top of the Leads page: four KPI tiles and where leads came from,
+ * whatever the filters below are set to. With `range` (the topbar period) it
+ * covers leads sent in that period; without it, every lead. The source is the
+ * form's "How did you find us?" answer.
  */
 export function LeadSummary({ range, periodText }: { range?: DateRange; periodText?: string } = {}) {
   const { leads } = useLeads();
@@ -46,7 +43,7 @@ export function LeadSummary({ range, periodText }: { range?: DateRange; periodTe
     () => summarise(range ? leads.filter((lead) => isWithin(lead.submittedAt, range)) : leads),
     [leads, range],
   );
-  const scope = range ? "Added in this period" : "On the Teamwork board";
+  const scope = range ? "Sent in this period" : "All tagged submissions";
 
   return (
     <>
@@ -59,23 +56,29 @@ export function LeadSummary({ range, periodText }: { range?: DateRange; periodTe
         />
         <MetricCard
           tone="blue"
-          label="In progress"
-          value={summary.open.toLocaleString("en-US")}
-          detail={`${plural(summary.proposals, "quote or proposal", "quotes or proposals")} out`}
+          label="From AI search"
+          value={summary.fromAi.toLocaleString("en-US")}
+          detail="Found RLA through ChatGPT and other AI"
         />
         <MetricCard
           tone="amber"
-          label="Won"
-          value={summary.won.toLocaleString("en-US")}
-          detail="In the WON column"
+          label="Referrals"
+          value={summary.referrals.toLocaleString("en-US")}
+          detail="Sent by someone else"
         />
-        <MetricCard label="Lost" value={summary.lost.toLocaleString("en-US")} detail="Did not go ahead" />
+        <MetricCard
+          label="Source unknown"
+          value={summary.unknown.toLocaleString("en-US")}
+          detail={'No "How did you find us?" answer'}
+        />
       </MetricGrid>
       <Panel
         id="leads-by-source"
         title="Where leads came from"
         description={
-          range ? `Leads added in this period by the source tag on their Teamwork card · ${periodText ?? ""}` : "Every lead by the source tag on its Teamwork card"
+          range
+            ? `Leads sent in this period, by their "How did you find us?" answer · ${periodText ?? ""}`
+            : 'Every lead, by its "How did you find us?" answer'
         }
         actions={
           <Legend>

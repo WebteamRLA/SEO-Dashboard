@@ -112,7 +112,9 @@ export function OverviewView({
     const inPeriod = leads.filter((lead) => isWithin(lead.submittedAt, range));
     const metrics = computeLeadMetrics(inPeriod);
     const sources = countLeadsBySource(inPeriod);
-    const open = inPeriod.filter((lead) => ["new", "contacted", "meeting", "proposal"].includes(lead.stage)).length;
+    const countOf = (source: LeadSource) => sources.find((row) => row.source === source)?.count ?? 0;
+    const fromAi = countOf("AI Search");
+    const referrals = countOf("Referral");
     const recent = inPeriod
       .filter((lead) => lead.stage !== "spam")
       .sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""))
@@ -124,7 +126,7 @@ export function OverviewView({
       partial: bucket.partial,
       leads: computeLeadMetrics(inPeriod.filter((lead) => isWithin(lead.submittedAt, bucket.range))).genuine,
     }));
-    return { metrics, sources, open, recent, trend, trendUnit: unit };
+    return { metrics, sources, fromAi, referrals, recent, trend, trendUnit: unit };
   }, [leads, range, today]);
 
   const searchLeads = stats.sources
@@ -140,7 +142,7 @@ export function OverviewView({
             tone="green"
             label="Leads"
             value={formatNumber(stats.metrics.genuine)}
-            detail="Added to the Teamwork Pipeline in this period"
+            detail="Website submissions tagged as leads in this period"
           />
           <MetricCard
             tone="green"
@@ -148,17 +150,16 @@ export function OverviewView({
             value={formatNumber(stats.metrics.organic)}
             detail="Organic Search, excl. spam"
           />
-          {/* Teamwork has no deal values, so these count deals; revenue is to come from QuickBooks. */}
           <MetricCard
-            tone="amber"
-            label="Won"
-            value={formatNumber(stats.metrics.won)}
-            detail="Leads from this period now in WON"
+            tone="blue"
+            label="AI leads"
+            value={formatNumber(stats.fromAi)}
+            detail="Found RLA through ChatGPT and other AI"
           />
           <MetricCard
-            label="In progress"
-            value={formatNumber(stats.open)}
-            detail="Leads from this period still open"
+            label="Referrals"
+            value={formatNumber(stats.referrals)}
+            detail="Sent by someone else"
           />
         </MetricGrid>
 

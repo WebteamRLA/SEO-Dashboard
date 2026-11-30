@@ -2,13 +2,9 @@
 
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { ExternalLink } from "lucide-react";
-import { StatusBadge } from "@/components/data/status-badge";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { STAGE_META } from "@/lib/domain/leads";
-import { formatDate, formatDateTime } from "@/lib/format";
-import { ActivityList, ColumnPill, emailLink, Fields, websiteLink } from "./lead-detail";
+import { formatDateTime } from "@/lib/format";
+import { AnswerList, emailLink, Fields, websiteLink } from "./lead-detail";
 import { SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 
@@ -74,7 +70,6 @@ export function LeadDrawer() {
   const { getLead } = useLeads();
   const id = searchParams.get(PARAM);
   const lead = id ? getLead(id) : undefined;
-  const info = lead?.teamwork;
 
   // Closed some other way (Back, a link): the next close must not step back again.
   useEffect(() => {
@@ -95,41 +90,28 @@ export function LeadDrawer() {
               <div className="flex min-w-0 flex-col gap-1">
                 <SheetTitle className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{lead.name}</SheetTitle>
                 <SheetDescription className="text-sm text-ink-quiet">
-                  {lead.company && lead.company !== lead.name ? lead.company : "Lead from the Teamwork Pipeline board"}
+                  {lead.formName ?? "Website form"}
+                  {lead.submittedAt ? ` · ${formatDateTime(lead.submittedAt)}` : ""}
                 </SheetDescription>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {info ? <ColumnPill column={info.column} /> : null}
-                <StatusBadge tone={STAGE_META[lead.stage].tone} label={STAGE_META[lead.stage].label} />
-              </div>
-              {info ? (
-                <Button variant="outline" size="sm" className="w-fit" asChild>
-                  <a href={info.url} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink aria-hidden />
-                    Open in Teamwork
-                    <span className="sr-only"> (new tab)</span>
-                  </a>
-                </Button>
-              ) : null}
             </header>
 
             <Section title="Contact">
               <Fields
                 items={[
-                  { label: "Contact name", value: lead.company },
+                  { label: "Name", value: lead.name },
+                  { label: "Company", value: lead.company },
                   { label: "Email", value: emailLink(lead.email) },
-                  { label: "Website", value: websiteLink(info?.website ?? null) },
+                  { label: "Phone", value: lead.phone },
                 ]}
               />
             </Section>
 
-            <Section title="Notes">
-              {lead.message ? (
+            {lead.message ? (
+              <Section title="Message">
                 <p className="rounded-lg bg-[#F9FAFB] px-3.5 py-3 text-sm leading-[1.55] whitespace-pre-wrap text-ink">{lead.message}</p>
-              ) : (
-                <p className="text-sm text-ink-quiet">No notes on the card.</p>
-              )}
-            </Section>
+              </Section>
+            ) : null}
 
             <Section title="Where they came from">
               <Fields
@@ -144,29 +126,19 @@ export function LeadDrawer() {
                     ),
                   },
                   { label: "How they heard", value: lead.attribution.heardFrom },
-                  { label: "Tags", value: info?.tags.length ? info.tags.join(", ") : null },
+                  { label: "Sent from", value: websiteLink(lead.pageUrl) },
+                  {
+                    label: "Tagged as lead",
+                    value: lead.submission?.taggedBy
+                      ? `${lead.submission.taggedBy}${lead.submission.taggedAt ? ` · ${formatDateTime(lead.submission.taggedAt)}` : ""}`
+                      : null,
+                  },
                 ]}
               />
             </Section>
 
-            <Section title="Status">
-              <Fields
-                items={[
-                  { label: "Assigned to", value: info?.assignees.length ? info.assignees.join(", ") : "Unassigned" },
-                  { label: "Added", value: lead.submittedAt ? formatDateTime(lead.submittedAt) : null },
-                  { label: "Start date", value: info?.startDate ? formatDate(info.startDate) : null },
-                  { label: "Due date", value: info?.dueDate ? formatDate(info.dueDate) : null },
-                  { label: "Last updated in Teamwork", value: info?.updatedAt ? formatDateTime(info.updatedAt) : null },
-                ]}
-              />
-            </Section>
-
-            <Section title="Activity">
-              {lead.activity.length === 0 ? (
-                <p className="text-sm text-ink-quiet">No activity recorded yet.</p>
-              ) : (
-                <ActivityList activity={lead.activity} />
-              )}
+            <Section title="All answers">
+              <AnswerList fields={lead.submission?.fields ?? []} />
             </Section>
           </>
         ) : null}

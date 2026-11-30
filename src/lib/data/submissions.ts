@@ -13,32 +13,40 @@ function toFields(value: unknown): SubmissionField[] {
   );
 }
 
+const COLUMNS = {
+  id: true,
+  formName: true,
+  submittedAt: true,
+  spam: true,
+  name: true,
+  email: true,
+  phone: true,
+  message: true,
+  pageUrl: true,
+  fields: true,
+  isLead: true,
+  leadTaggedAt: true,
+  leadTaggedBy: true,
+} as const;
+
 /**
- * Every website form submission, newest first, as received from the Fluent
- * Forms webhook (src/server/submissions/webhook.ts).
+ * Website form submissions, newest first, as received from the Fluent Forms
+ * webhook (src/server/submissions/webhook.ts). `leadsOnly`: just the ones
+ * tagged as leads, which are the Leads section.
  */
-export async function getSubmissions(): Promise<FormSubmission[]> {
+export async function getSubmissions({ leadsOnly = false }: { leadsOnly?: boolean } = {}): Promise<FormSubmission[]> {
   await requireSessionUser();
   const db = createDb();
   try {
     const rows = await db.formSubmission.findMany({
+      where: leadsOnly ? { isLead: true } : undefined,
       orderBy: { submittedAt: "desc" },
-      select: {
-        id: true,
-        formName: true,
-        submittedAt: true,
-        spam: true,
-        name: true,
-        email: true,
-        phone: true,
-        message: true,
-        pageUrl: true,
-        fields: true,
-      },
+      select: COLUMNS,
     });
     return rows.map((row) => ({
       ...row,
       submittedAt: row.submittedAt.toISOString(),
+      leadTaggedAt: row.leadTaggedAt?.toISOString() ?? null,
       fields: toFields(row.fields),
     }));
   } finally {

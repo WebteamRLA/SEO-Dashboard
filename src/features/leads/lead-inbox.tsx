@@ -2,32 +2,22 @@
 
 import { PeriodLink } from "@/components/layout/period-link";
 import { useMemo, useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileInput } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { ALL, FilterSelect } from "@/components/data/filter-select";
 import { Panel } from "@/components/data/panel";
 import { SearchInput } from "@/components/data/search-input";
-import { StatusBadge } from "@/components/data/status-badge";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
-import { STAGE_META } from "@/lib/domain/leads";
 import { formatDate } from "@/lib/format";
-import { LEAD_SOURCES, PIPELINE_STAGES, type Lead, type PipelineColumn } from "@/lib/types";
+import { LEAD_SOURCES, type Lead } from "@/lib/types";
 import type { DateRange } from "@/lib/date-range";
 import { LeadDrawer, openLead, openLeadOnClick } from "./lead-drawer";
 import { filterLeads } from "./lead-logic";
 import { LeadSummary } from "./lead-summary";
-import {
-  ACTIVE_FILTER_CLASS,
-  ClearFiltersButton,
-  LeadViewSwitch,
-  plural,
-  SourceIcon,
-  ToolbarTextButton,
-} from "./lead-ui";
+import { ACTIVE_FILTER_CLASS, ClearFiltersButton, plural, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
-import { SpamTag } from "./spam-tag";
-import { SyncButton } from "./sync-button";
 
 const SOURCE_OPTIONS = LEAD_SOURCES.map((source) => ({ value: source, label: source }));
 
@@ -49,7 +39,6 @@ const COLUMNS: Column<Lead>[] = [
         {lead.company && lead.company !== lead.name ? (
           <span className="max-w-full truncate text-xs text-ink-quiet">{lead.company}</span>
         ) : null}
-        {lead.spamFilteredBy ? <SpamTag by={lead.spamFilteredBy} className="mt-1" /> : null}
       </div>
     ),
   },
@@ -69,7 +58,7 @@ const COLUMNS: Column<Lead>[] = [
       <div className="flex items-center gap-2">
         <SourceIcon source={lead.attribution.source} />
         <div className="flex min-w-0 flex-col leading-[1.35]">
-          <span>{lead.teamwork?.tags.length ? lead.teamwork.tags.join(", ") : lead.attribution.source}</span>
+          <span>{lead.attribution.source}</span>
           {lead.attribution.heardFrom ? (
             <span className="max-w-[200px] truncate text-xs text-ink-quiet" title={lead.attribution.heardFrom}>
               Heard from {lead.attribution.heardFrom}
@@ -81,29 +70,24 @@ const COLUMNS: Column<Lead>[] = [
   },
   {
     id: "submitted",
-    header: "Added",
+    header: "Sent",
     hideBelow: "sm",
     sortValue: (lead) => lead.submittedAt,
     cell: (lead) => <span className="tabular-nums">{lead.submittedAt ? formatDate(lead.submittedAt) : "No date"}</span>,
   },
   {
-    id: "stage",
-    header: "Stage",
-    sortValue: (lead) => lead.teamwork?.column.order ?? PIPELINE_STAGES.indexOf(lead.stage),
-    cell: (lead) =>
-      lead.teamwork ? (
-        <ColumnPill column={lead.teamwork.column} />
-      ) : (
-        <StatusBadge tone={STAGE_META[lead.stage].tone} label={STAGE_META[lead.stage].label} />
-      ),
+    id: "form",
+    header: "Form",
+    sortValue: (lead) => lead.formName,
+    cell: (lead) => <span className="block max-w-[200px] truncate text-ink-body">{lead.formName ?? "—"}</span>,
   },
   {
-    id: "assignee",
-    header: "Assigned to",
+    id: "tagged-by",
+    header: "Tagged by",
     hideBelow: "xl",
-    sortValue: (lead) => lead.teamwork?.assignees[0] ?? null,
+    sortValue: (lead) => lead.submission?.taggedBy ?? null,
     cell: (lead) => (
-      <span className="block max-w-[180px] truncate text-ink-body">{lead.teamwork?.assignees.join(", ") || "—"}</span>
+      <span className="block max-w-[180px] truncate text-ink-body">{lead.submission?.taggedBy ?? "—"}</span>
     ),
   },
   {
@@ -117,40 +101,21 @@ const COLUMNS: Column<Lead>[] = [
   },
 ];
 
-/** The list follows the topbar date range: only leads added in `range` are shown. */
+/** The list follows the topbar date range: only leads sent in `range` are shown. */
 export function LeadInbox({ range, periodText }: { range: DateRange; periodText: string }) {
-  const { leads, columns, error } = useLeads();
+  const { leads, error } = useLeads();
   const [search, setSearch] = useState("");
   const [source, setSource] = useState(ALL);
-  const [stage, setStage] = useState(ALL);
-  const [showSpam, setShowSpam] = useState(false);
 
-  // The stage filter is the Teamwork board column.
-  const stageOptions = useMemo(
-    () => columns.map((column) => ({ value: String(column.id), label: column.name })),
-    [columns],
-  );
-  const matching = useMemo(
-    () =>
-      filterLeads(leads, { search, source, range, stage: ALL }).filter(
-        (lead) => stage === ALL || String(lead.teamwork?.column.id ?? "") === stage,
-      ),
-    [leads, search, source, range, stage],
-  );
-
-  // Spam stays out of the list unless asked for, or picked as the stage filter.
-  const spamToggle = stage === ALL;
-  const spamCount = spamToggle ? matching.filter((lead) => lead.stage === "spam").length : 0;
   const rows = useMemo(
-    () => (spamToggle && !showSpam ? matching.filter((lead) => lead.stage !== "spam") : matching),
-    [matching, spamToggle, showSpam],
+    () => filterLeads(leads, { search, source, range, stage: ALL }),
+    [leads, search, source, range],
   );
 
-  const filtered = search.trim() !== "" || source !== ALL || stage !== ALL;
+  const filtered = search.trim() !== "" || source !== ALL;
   function clearFilters() {
     setSearch("");
     setSource(ALL);
-    setStage(ALL);
   }
 
   return (
@@ -160,12 +125,14 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
       <Panel
         id="all-leads"
         title="All leads"
-        description={`Cards added to the Teamwork Pipeline board in this period (${periodText}), newest first. Leads change in Teamwork; Sync pulls the latest.`}
+        description={`Website submissions tagged as leads, sent in this period (${periodText}), newest first. Tag or untag them on the Submissions page.`}
         actions={
-          <>
-            <SyncButton />
-            <LeadViewSwitch view="list" />
-          </>
+          <Button variant="outline" size="sm" asChild>
+            <PeriodLink href="/submissions">
+              <FileInput aria-hidden />
+              Go to Submissions
+            </PeriodLink>
+          </Button>
         }
         flush
         toolbar={
@@ -179,23 +146,8 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
               onChange={setSource}
               className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
             />
-            <FilterSelect
-              label="Filter by pipeline stage"
-              allLabel="All stages"
-              value={stage}
-              options={stageOptions}
-              onChange={setStage}
-              className={stage !== ALL ? ACTIVE_FILTER_CLASS : undefined}
-            />
             {filtered ? <ClearFiltersButton onClick={clearFilters} /> : null}
-            <div className="flex items-center gap-3 text-xs text-ink-quiet sm:ml-auto">
-              {spamToggle && spamCount > 0 ? (
-                <ToolbarTextButton onClick={() => setShowSpam((value) => !value)}>
-                  {showSpam ? `Hide spam (${spamCount})` : `Show spam (${spamCount})`}
-                </ToolbarTextButton>
-              ) : null}
-              <span>{plural(rows.length, "lead")}</span>
-            </div>
+            <span className="text-xs text-ink-quiet sm:ml-auto">{plural(rows.length, "lead")}</span>
           </div>
         }
       >
@@ -208,22 +160,16 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
           onRowClick={(lead) => openLead(lead.id)}
           defaultSort={{ columnId: "submitted", direction: "desc" }}
           emptyTitle={filtered ? "No leads match" : "No leads in this period"}
-          emptyDescription={filtered ? "Try a different search, or clear a filter." : "Pick a longer period in the date range at the top."}
+          emptyDescription={
+            filtered
+              ? "Try a different search, or clear a filter."
+              : "Tag a submission as a lead on the Submissions page, or pick a longer period at the top."
+          }
           bare
           footerSummary
         />
       </Panel>
       <LeadDrawer />
     </PageBody>
-  );
-}
-
-/** A Teamwork board column as a pill, in the column's own colour. */
-function ColumnPill({ column }: { column: PipelineColumn }) {
-  return (
-    <span className="inline-flex h-6 max-w-[200px] items-center gap-1.5 rounded-full bg-tone-neutral-bg px-2.5 text-xs font-semibold whitespace-nowrap text-ink-body">
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
-      <span className="truncate">{column.name}</span>
-    </span>
   );
 }

@@ -2,15 +2,13 @@
 
 import { PeriodLink } from "@/components/layout/period-link";
 import type { ReactNode } from "react";
-import { ChevronLeft, ExternalLink } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { EmptyState } from "@/components/data/empty-state";
 import { Panel } from "@/components/data/panel";
-import { StatusBadge } from "@/components/data/status-badge";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { STAGE_META } from "@/lib/domain/leads";
-import { formatDate, formatDateTime } from "@/lib/format";
-import type { Lead, PipelineColumn } from "@/lib/types";
+import { formatDateTime } from "@/lib/format";
+import type { Lead, SubmissionField } from "@/lib/types";
 import { SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 
@@ -40,13 +38,18 @@ function BackLink() {
   );
 }
 
-/** A Teamwork board column as a pill, in the column's own colour. */
-export function ColumnPill({ column }: { column: PipelineColumn }) {
+/** Every answer on a website form, label above value, in form order. */
+export function AnswerList({ fields }: { fields: readonly SubmissionField[] }) {
+  if (fields.length === 0) return <p className="text-sm text-ink-quiet">No answers recorded.</p>;
   return (
-    <span className="inline-flex h-6 items-center gap-1.5 rounded-full bg-tone-neutral-bg px-2.5 text-xs font-semibold whitespace-nowrap text-ink-body">
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
-      {column.name}
-    </span>
+    <dl className="flex flex-col gap-3.5">
+      {fields.map((field, index) => (
+        <div key={`${field.label}-${index}`} className="flex min-w-0 flex-col gap-0.5">
+          <dt className="text-xs text-ink-quiet">{field.label}</dt>
+          <dd className="text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-ink">{field.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -82,7 +85,7 @@ export function ActivityList({ activity }: { activity: Lead["activity"] }) {
             {index < all.length - 1 ? <span aria-hidden className="absolute top-4 bottom-0 left-1.5 w-0.5 bg-line" /> : null}
             <p className="text-sm text-ink">{entry.description}</p>
             <p className="text-xs text-ink-quiet">
-              {entry.actorName ?? "Teamwork"} · {formatDateTime(entry.createdAt)}
+              {entry.actorName ?? "System"} · {formatDateTime(entry.createdAt)}
             </p>
           </li>
         ))}
@@ -91,8 +94,8 @@ export function ActivityList({ activity }: { activity: Lead["activity"] }) {
 }
 
 /**
- * One lead: a card on the Teamwork Pipeline board, read-only. Everything here
- * comes from the card; changes are made in Teamwork.
+ * One lead: a website submission tagged as a lead, read-only. Everything here
+ * comes from the form; the tag is set on the Submissions page.
  */
 export function LeadDetail({ leadId }: { leadId: string }) {
   const { getLead } = useLeads();
@@ -103,7 +106,7 @@ export function LeadDetail({ leadId }: { leadId: string }) {
       <PageBody>
         <EmptyState
           title="Lead not found"
-          description="This card is no longer on the Teamwork Pipeline board, or it was completed there."
+          description="This submission is no longer tagged as a lead, or it was removed."
           action={
             <Button variant="outline" asChild>
               <PeriodLink href="/leads">Back to all leads</PeriodLink>
@@ -114,32 +117,18 @@ export function LeadDetail({ leadId }: { leadId: string }) {
     );
   }
 
-  const info = lead.teamwork;
-
   return (
     <PageBody>
       <PageHeader title={lead.name} description={lead.company || undefined} />
       <div className="flex flex-col gap-4">
         <BackLink />
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          {/* The visible name repeats the screen-reader page heading above. */}
-          <div aria-hidden className="flex min-w-0 flex-col gap-1.5">
-            <p className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{lead.name}</p>
-            {lead.company && lead.company !== lead.name ? <p className="text-sm text-ink-quiet">{lead.company}</p> : null}
-          </div>
-          {info ? (
-            <Button variant="outline" asChild>
-              <a href={info.url} target="_blank" rel="noopener noreferrer">
-                <ExternalLink aria-hidden />
-                Open in Teamwork
-                <span className="sr-only"> (new tab)</span>
-              </a>
-            </Button>
-          ) : null}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {info ? <ColumnPill column={info.column} /> : null}
-          <StatusBadge tone={STAGE_META[lead.stage].tone} label={STAGE_META[lead.stage].label} />
+        {/* The visible name repeats the screen-reader page heading above. */}
+        <div aria-hidden className="flex min-w-0 flex-col gap-1.5">
+          <p className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{lead.name}</p>
+          <p className="text-sm text-ink-quiet">
+            {lead.formName ?? "Website form"}
+            {lead.submittedAt ? ` · ${formatDateTime(lead.submittedAt)}` : ""}
+          </p>
         </div>
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-2">
@@ -147,18 +136,18 @@ export function LeadDetail({ leadId }: { leadId: string }) {
           <Panel title="Contact information">
             <Fields
               items={[
-                { label: "Lead", value: lead.name },
-                { label: "Contact name", value: lead.company },
+                { label: "Name", value: lead.name },
+                { label: "Company", value: lead.company },
                 { label: "Email", value: emailLink(lead.email) },
-                { label: "Website", value: websiteLink(info?.website ?? null) },
+                { label: "Phone", value: lead.phone },
               ]}
             />
           </Panel>
-          <Panel title="Notes" description="From the Teamwork card">
+          <Panel title="Message">
             {lead.message ? (
               <p className="rounded-lg bg-[#F9FAFB] px-3.5 py-3 text-sm leading-[1.55] whitespace-pre-wrap text-ink">{lead.message}</p>
             ) : (
-              <p className="text-sm text-ink-quiet">No notes on the card.</p>
+              <p className="text-sm text-ink-quiet">No message on the form.</p>
             )}
           </Panel>
           <Panel title="Where they came from">
@@ -173,33 +162,21 @@ export function LeadDetail({ leadId }: { leadId: string }) {
                     </span>
                   ),
                 },
-                { label: "Tags", value: info?.tags.length ? info.tags.join(", ") : null },
-                { label: "Source note", value: lead.attribution.heardFrom },
+                { label: "How they heard", value: lead.attribution.heardFrom },
+                { label: "Sent from", value: websiteLink(lead.pageUrl) },
+                {
+                  label: "Tagged as lead",
+                  value: lead.submission?.taggedBy
+                    ? `${lead.submission.taggedBy}${lead.submission.taggedAt ? ` · ${formatDateTime(lead.submission.taggedAt)}` : ""}`
+                    : null,
+                },
               ]}
             />
           </Panel>
         </div>
-        <div className="flex flex-col gap-6">
-          <Panel title="Status" description="Where the card sits on the Pipeline board">
-            <Fields
-              items={[
-                { label: "Column", value: info ? <ColumnPill column={info.column} /> : null },
-                { label: "Assigned to", value: info?.assignees.length ? info.assignees.join(", ") : "Unassigned" },
-                { label: "Start date", value: info?.startDate ? formatDate(info.startDate) : null },
-                { label: "Due date", value: info?.dueDate ? formatDate(info.dueDate) : null },
-                { label: "Added", value: lead.submittedAt ? formatDateTime(lead.submittedAt) : null },
-                { label: "Last updated in Teamwork", value: info?.updatedAt ? formatDateTime(info.updatedAt) : null },
-              ]}
-            />
-          </Panel>
-          <Panel title="Activity">
-            {lead.activity.length === 0 ? (
-              <p className="text-sm text-ink-quiet">No activity recorded yet.</p>
-            ) : (
-              <ActivityList activity={lead.activity} />
-            )}
-          </Panel>
-        </div>
+        <Panel title="All answers" description="Everything sent on the form">
+          <AnswerList fields={lead.submission?.fields ?? []} />
+        </Panel>
       </div>
     </PageBody>
   );

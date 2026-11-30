@@ -1,0 +1,77 @@
+import type { FormSubmission, Lead, LeadSource, SubmissionField } from "@/lib/types";
+
+/**
+ * A website submission tagged as a lead, as a lead. Pure, so it is unit-tested.
+ * Leads come only from tagged submissions: there is no pipeline behind them,
+ * so every lead sits in the New stage.
+ */
+
+/** The answer that says how the person found RLA, by its label. */
+const HEARD_FROM_LABEL = /how did you (find|hear)|heard (about|of)|find us|found us|hear about|referr|lead source|^source$/i;
+
+/** Answers as the dashboard's lead sources. The first match wins. */
+const SOURCE_PATTERNS: { pattern: RegExp; source: LeadSource }[] = [
+  { pattern: /chat ?gpt|openai|perplexity|gemini|copilot|claude|\bai\b/i, source: "AI Search" },
+  { pattern: /\bppc\b|paid|\bads?\b|advert/i, source: "Paid Search" },
+  { pattern: /google|bing|search|seo|organic|duckduckgo|yahoo/i, source: "Organic Search" },
+  { pattern: /referr|friend|colleague|word of mouth|recommend|client|partner/i, source: "Referral" },
+  { pattern: /e-?mail|newsletter/i, source: "Email" },
+  { pattern: /social|linkedin|facebook|instagram|twitter|\bx\b|tiktok|youtube|reddit/i, source: "Social" },
+  { pattern: /conference|event|expo\b|trade ?show|webinar|meetup/i, source: "Event" },
+  { pattern: /direct|already knew|returning/i, source: "Direct" },
+];
+
+/** The person's own answer to "How did you find us?", or null when the form does not ask. */
+export function heardFromAnswer(fields: readonly SubmissionField[]): string | null {
+  return fields.find((field) => HEARD_FROM_LABEL.test(field.label.trim()))?.value ?? null;
+}
+
+/** A free-text answer ("Google Search", "ChatGPT", "A friend") as a lead source. */
+export function sourceForAnswer(answer: string | null): LeadSource {
+  if (!answer) return "Unknown";
+  return SOURCE_PATTERNS.find((entry) => entry.pattern.test(answer))?.source ?? "Unknown";
+}
+
+/** The company, from an answer labelled as one. */
+function companyAnswer(fields: readonly SubmissionField[]): string | null {
+  return fields.find((field) => /company|business|organi[sz]ation|brand/i.test(field.label))?.value ?? null;
+}
+
+export function submissionToLead(submission: FormSubmission): Lead {
+  const heardFrom = heardFromAnswer(submission.fields);
+  const company = companyAnswer(submission.fields);
+  return {
+    id: submission.id,
+    origin: "website-form",
+    name: submission.name ?? company ?? submission.email ?? "No name given",
+    email: submission.email,
+    phone: submission.phone,
+    company,
+    message: submission.message,
+    formName: submission.formName,
+    pageUrl: submission.pageUrl,
+    submittedAt: submission.submittedAt,
+    attribution: {
+      source: sourceForAnswer(heardFrom),
+      heardFrom,
+      medium: null,
+      campaign: null,
+      landingPage: null,
+      referrer: null,
+    },
+    stage: submission.spam ? "spam" : "new",
+    dealValue: null,
+    pipelineNote: null,
+    wonOn: null,
+    payments: [],
+    assigneeId: null,
+    spamFilteredBy: null,
+    notes: [],
+    activity: [],
+    submission: {
+      fields: submission.fields,
+      taggedBy: submission.leadTaggedBy,
+      taggedAt: submission.leadTaggedAt,
+    },
+  };
+}

@@ -3,7 +3,6 @@ import { findActiveNav, NAVIGATION } from "./navigation";
 
 describe("findActiveNav", () => {
   it("prefers the most specific route", () => {
-    expect(findActiveNav("/leads/pipeline")?.item.label).toBe("Lead Pipeline");
     expect(findActiveNav("/ai-agents/content")?.item.label).toBe("Content Agent");
   });
 
