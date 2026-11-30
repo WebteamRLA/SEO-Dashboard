@@ -36,6 +36,7 @@ import {
   type TrafficTotals,
 } from "./reports";
 import { parseTrafficOverview, trafficOverviewRequests, type TrafficOverview } from "./traffic-overview";
+import { eventsRequest, parseEvents, type EventsData } from "./events";
 
 export class GoogleRequestError extends Error {
   constructor(message: string) {
@@ -203,6 +204,14 @@ export async function fetchTrafficOverview(window: ReportWindow): Promise<Traffi
     const [batchA, batchB] = await Promise.all([post("Google Analytics", url, a), post("Google Analytics", url, b)]);
     return parseTrafficOverview(batchA, batchB);
   });
+}
+
+/** Every event the site sent, key events by day and the pages that led to them, in one GA4 batch call. */
+export async function fetchEvents(window: ReportWindow): Promise<EventsData> {
+  const property = getGa4PropertyId();
+  return cached(`ga4-events|${property}|${window.current.from}|${window.current.to}`, async () =>
+    parseEvents(await post("Google Analytics", ga4BatchUrl(property), eventsRequest(window))),
+  );
 }
 
 /** Visits from social networks to the website, in one GA4 batch call. */

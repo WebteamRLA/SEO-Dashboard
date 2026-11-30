@@ -4,6 +4,7 @@ import {
   ChartNoAxesColumn,
   CircleDollarSign,
   FileInput,
+  MousePointerClick,
   FileText,
   House,
   Inbox,
@@ -71,6 +72,14 @@ export const NAVIGATION: NavGroup[] = [
     section: "results",
     // One page, as in the design: no Visitors / Behavior / Social tabs.
     items: [{ label: "Traffic", href: "/traffic-seo", periodScoped: true }],
+  },
+  {
+    id: "events",
+    label: "Events",
+    icon: MousePointerClick,
+    section: "results",
+    // What visitors did on the site, from GA4: form submissions, clicks, video plays.
+    items: [{ label: "Events", href: "/events", periodScoped: true }],
   },
   {
     id: "submissions",

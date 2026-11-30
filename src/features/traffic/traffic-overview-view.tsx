@@ -39,7 +39,6 @@ const PAGE_COLUMNS: Column<TrafficLandingPage>[] = [
   },
   { id: "visits", header: "Visits", align: "right", cell: (row) => <b className="font-semibold">{formatNumber(row.visits)}</b> },
   { id: "search", header: "From search, AI", align: "right", cell: (row) => share(row.searchAndAi, row.visits) },
-  { id: "forms", header: "Forms", align: "right", hideBelow: "sm", cell: (row) => formatNumber(row.forms) },
 ];
 
 export function TrafficOverviewView({
@@ -81,12 +80,6 @@ export function TrafficOverviewView({
           label="Visits from search and AI"
           value={formatNumber(current.searchAndAi)}
           {...tileChange("percent", current.searchAndAi, previous.searchAndAi, hasPrior)}
-        />
-        <MetricCard
-          tone="green"
-          label="Form submissions"
-          value={formatNumber(current.forms)}
-          {...tileChange("percent", current.forms, previous.forms, hasPrior)}
         />
       </MetricGrid>
 

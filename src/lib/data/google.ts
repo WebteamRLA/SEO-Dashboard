@@ -4,6 +4,7 @@ import type { DateRange } from "@/lib/date-range";
 import type { ISODate } from "@/lib/types";
 import {
   fetchBehavior,
+  fetchEvents,
   fetchSearchBreakdown,
   fetchSocialTraffic,
   fetchSearchTotals,
@@ -13,6 +14,8 @@ import {
   type SearchBreakdown,
 } from "@/server/google/client";
 import type { TrafficOverview } from "@/server/google/traffic-overview";
+import type { EventsData } from "@/server/google/events";
+export type { EventsData, SiteEvent, EventCounts, KeyEventDay, KeyEventPage } from "@/server/google/events";
 export type {
   TrafficChannel,
   TrafficLandingPage,
@@ -151,6 +154,17 @@ export async function getTrafficOverview(
   const window = reportWindow(range, today);
   if (!window) return { window, overview: EMPTY };
   return { window, overview: await load(() => fetchTrafficOverview(window)) };
+}
+
+/** GA4 events (form submissions, clicks, video plays...) for the Events page, against the period before. */
+export async function getEvents(
+  range: DateRange,
+  today: ISODate,
+): Promise<{ window: ReportWindow | null; events: SourceResult<EventsData> }> {
+  await requireSessionUser();
+  const window = reportWindow(range, today);
+  if (!window) return { window, events: EMPTY };
+  return { window, events: await load(() => fetchEvents(window)) };
 }
 
 /** GA4 engagement for Behavior Analytics, for the selected period against the one before. */

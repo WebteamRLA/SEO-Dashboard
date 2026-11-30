@@ -1,0 +1,166 @@
+import type { ISODate } from "@/lib/types";
+import type { Comparison, ReportWindow } from "./reports";
+
+/**
+ * Pure GA4 request builder and parser for the Events page: every event the
+ * site sends (form submissions, clicks, video plays...), key events by day,
+ * and the landing pages that led to key events. No network: tested in
+ * events.test.ts.
+ */
+
+interface Ga4Row {
+  dimensionValues?: { value?: string }[];
+  metricValues?: { value?: string }[];
+}
+type Ga4Batch = { reports?: { rows?: Ga4Row[] }[] } | null;
+
+const dim = (row: Ga4Row, index: number) => row.dimensionValues?.[index]?.value ?? "";
+const num = (row: Ga4Row, index: number) => Number(row.metricValues?.[index]?.value ?? 0) || 0;
+
+export interface EventCounts {
+  /** Times the event happened. */
+  count: number;
+  /** People it happened for. */
+  people: number;
+  /** Of `count`, how many were key events (GA4 conversions). */
+  keyEvents: number;
+}
+
+export interface SiteEvent {
+  /** GA4's event name, e.g. contact_page_form_submit. */
+  name: string;
+  current: EventCounts;
+  previous: EventCounts;
+}
+
+export interface KeyEventDay {
+  date: ISODate;
+  keyEvents: number;
+}
+
+export interface KeyEventPage {
+  /** Landing page path as GA4 records it. */
+  path: string;
+  keyEvents: number;
+}
+
+export interface EventsData {
+  /** Most frequent first, current period. */
+  events: SiteEvent[];
+  /** All key events (form submissions), both periods. */
+  keyEventTotals: Comparison<number>;
+  /** Current period, one row per day GA4 reported, in date order. */
+  daily: KeyEventDay[];
+  /** Current period, landing pages with at least one key event, most first. */
+  pages: KeyEventPage[];
+}
+
+/** GA4 sends these on every visit by itself; they say nothing about what people did. */
+export const AUTOMATIC_EVENTS = new Set(["page_view", "session_start", "first_visit", "user_engagement"]);
+
+/** Plain names for the events RLA's site sends. Unknown ones are spelled out from their GA4 name. */
+const EVENT_LABELS: Record<string, string> = {
+  contact_page_form_submit: "Contact form submitted",
+  ads_conversion_SUBMIT_LEAD_FORM_1: "Lead form submitted (Google Ads)",
+  form_submit: "Form submitted",
+  form_start: "Form started",
+  generate_lead: "Lead generated",
+  contact_link_click: "Contact link clicked",
+  outbound_link_click: "Outbound link clicked",
+  click: "Link clicked",
+  file_download: "File downloaded",
+  video_start: "Video started",
+  video_progress: "Video watched partly",
+  video_complete: "Video watched to the end",
+  read_article: "Article read",
+  view_search_results: "Site search",
+  scroll: "Scrolled to the bottom",
+  page_view: "Page viewed",
+  session_start: "Visit started",
+  first_visit: "First visit",
+  user_engagement: "Engaged with a page",
+};
+
+/** "contact_page_form_submit" → "Contact page form submit", unless it has a plain name. */
+export function eventLabel(name: string): string {
+  if (EVENT_LABELS[name]) return EVENT_LABELS[name];
+  const words = name.replace(/[_-]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+}
+
+function ranges(window: ReportWindow) {
+  return [
+    { startDate: window.current.from, endDate: window.current.to, name: "current" },
+    { startDate: window.previous.from, endDate: window.previous.to, name: "previous" },
+  ];
+}
+
+/**
+ * One batchRunReports body:
+ * 0. every event by name, both periods: count, people, key events;
+ * 1. key events per day, current period;
+ * 2. landing pages by key events, current period.
+ */
+export function eventsRequest(window: ReportWindow) {
+  const current = [{ startDate: window.current.from, endDate: window.current.to }];
+  return {
+    requests: [
+      {
+        dateRanges: ranges(window),
+        dimensions: [{ name: "eventName" }],
+        metrics: [{ name: "eventCount" }, { name: "totalUsers" }, { name: "keyEvents" }],
+        limit: 200,
+      },
+      {
+        dateRanges: current,
+        dimensions: [{ name: "date" }],
+        metrics: [{ name: "keyEvents" }],
+        limit: 400,
+      },
+      {
+        dateRanges: current,
+        dimensions: [{ name: "landingPage" }],
+        metrics: [{ name: "keyEvents" }],
+        metricFilter: { filter: { fieldName: "keyEvents", numericFilter: { operation: "GREATER_THAN", value: { int64Value: "0" } } } },
+        orderBys: [{ metric: { metricName: "keyEvents" }, desc: true }],
+        limit: 25,
+      },
+    ],
+  };
+}
+
+const ga4Date = (value: string): ISODate => `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+
+export function parseEvents(body: unknown): EventsData {
+  const [eventsReport, dailyReport, pagesReport] = (body as Ga4Batch)?.reports ?? [];
+
+  const empty = (): EventCounts => ({ count: 0, people: 0, keyEvents: 0 });
+  const byName = new Map<string, SiteEvent>();
+  const keyEventTotals = { current: 0, previous: 0 };
+  for (const row of eventsReport?.rows ?? []) {
+    const name = dim(row, 0);
+    if (!name) continue;
+    // With two date ranges GA4 appends a "dateRange" dimension holding each range's name.
+    const period = dim(row, 1) === "previous" ? "previous" : "current";
+    const event = byName.get(name) ?? { name, current: empty(), previous: empty() };
+    event[period].count += num(row, 0);
+    event[period].people += num(row, 1);
+    event[period].keyEvents += num(row, 2);
+    keyEventTotals[period] += num(row, 2);
+    byName.set(name, event);
+  }
+  const events = [...byName.values()]
+    .filter((event) => event.current.count > 0 || event.previous.count > 0)
+    .sort((a, b) => b.current.count - a.current.count || a.name.localeCompare(b.name));
+
+  const daily = (dailyReport?.rows ?? [])
+    .map((row) => ({ date: ga4Date(dim(row, 0)), keyEvents: num(row, 0) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  const pages = (pagesReport?.rows ?? [])
+    .map((row) => ({ path: dim(row, 0), keyEvents: num(row, 0) }))
+    .filter((row) => row.path && row.path !== "(not set)" && row.keyEvents > 0)
+    .sort((a, b) => b.keyEvents - a.keyEvents || a.path.localeCompare(b.path));
+
+  return { events, keyEventTotals, daily, pages };
+}
