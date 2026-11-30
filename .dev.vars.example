@@ -23,6 +23,11 @@ BETTER_AUTH_URL=""
 # Comma-separated emails that are always admins, so the first person can sign in.
 AUTH_BOOTSTRAP_ADMINS=""
 
+# Website form submissions (Submissions page). Each Fluent Forms form gets a
+# WebHook feed: POST, JSON, All Fields, to <site>/api/submissions/fluent-forms?form=<Form name>
+# with the header X-Webhook-Secret set to this value. Generate with: openssl rand -hex 32
+FLUENT_FORMS_WEBHOOK_SECRET=""
+
 
 # Resend (team invite emails). API key from resend.com > API Keys, with sending access.
 RESEND_API_KEY=""

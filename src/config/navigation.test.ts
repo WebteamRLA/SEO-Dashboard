@@ -11,6 +11,10 @@ describe("findActiveNav", () => {
     expect(findActiveNav("/leads/lead-001")?.item.label).toBe("Lead Inbox");
   });
 
+  it("finds the Submissions page", () => {
+    expect(findActiveNav("/submissions")?.item.label).toBe("Submissions");
+  });
+
   it("does not match a route that only shares a prefix", () => {
     expect(findActiveNav("/leadership")).toBeNull();
   });

@@ -1,0 +1,25 @@
+import type { ISODateTime } from "./common";
+
+/** One answer on a website form, labelled as the form labels it. */
+export interface SubmissionField {
+  label: string;
+  value: string;
+}
+
+/** One entry from any form on the website: contact, quote, newsletter, and so on. */
+export interface FormSubmission {
+  id: string;
+  /** The form's name on the website, e.g. "Contact Us". */
+  formName: string;
+  submittedAt: ISODateTime | null;
+  /** Marked as spam by the site's spam filter or a person. Hidden unless asked for. */
+  spam: boolean;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  message: string | null;
+  /** The page the form was sent from. */
+  pageUrl: string | null;
+  /** Every answer, in form order. */
+  fields: SubmissionField[];
+}

@@ -314,3 +314,34 @@ model SiteHealthRun {
   @@index([kind, startedAt])
   @@map("site_health_run")
 }
+
+/// One entry from a website form (Fluent Forms webhook), whatever the form.
+/// Stored as sent; the Submissions page lists them. Nothing here is edited in
+/// the dashboard, so a resent entry simply refreshes its row.
+model FormSubmission {
+  /// Random UUID, set by the app.
+  id          String   @id
+  /// Identifies the entry so a resent webhook updates instead of duplicating.
+  entryKey    String   @unique @map("entry_key")
+  /// Fluent Forms' entry id, when the webhook sends one.
+  entryId     String?  @map("entry_id")
+  formName    String   @map("form_name")
+  /// When the dashboard first received it.
+  submittedAt DateTime @default(now()) @map("submitted_at")
+  spam        Boolean  @default(false)
+  name        String?
+  email       String?
+  phone       String?
+  message     String?
+  /// The page the form was sent from.
+  pageUrl     String?  @map("page_url")
+  /// Every answer as [{ label, value }], in the order the form sent them.
+  fields      Json
+  /// The webhook body, flattened, kept so values can be re-mapped later.
+  payload     Json
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([submittedAt])
+  @@map("form_submission")
+}

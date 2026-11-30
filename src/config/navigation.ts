@@ -3,6 +3,7 @@ import {
   Bot,
   ChartNoAxesColumn,
   CircleDollarSign,
+  FileInput,
   FileText,
   House,
   Inbox,
@@ -70,6 +71,14 @@ export const NAVIGATION: NavGroup[] = [
     section: "results",
     // One page, as in the design: no Visitors / Behavior / Social tabs.
     items: [{ label: "Traffic", href: "/traffic-seo", periodScoped: true }],
+  },
+  {
+    id: "submissions",
+    label: "Submissions",
+    icon: FileInput,
+    section: "results",
+    // Every form sent from the website, before any of it becomes a lead.
+    items: [{ label: "Submissions", href: "/submissions", periodScoped: true }],
   },
   {
     id: "leads",
