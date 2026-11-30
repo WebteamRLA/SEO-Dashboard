@@ -74,6 +74,9 @@ export function submissionToLead(submission: FormSubmission): Lead {
       taggedBy: submission.leadTaggedBy,
       taggedAt: submission.leadTaggedAt,
       columnId: column.id,
+      teamworkTaskId: submission.teamworkTaskId,
+      // The card's address needs the Teamwork site, which the server adds.
+      teamworkUrl: null,
     },
   };
 }

@@ -2,7 +2,9 @@
 
 import {
   ArrowRightLeft,
+  ExternalLink,
   MoreHorizontal,
+  Upload,
   Trash2,
   Globe,
   KanbanSquare,
@@ -221,13 +223,18 @@ export function MoveLeadMenu({
 export function LeadCardMenu({
   leadName,
   columnId,
+  teamworkUrl,
   onMove,
   onDelete,
+  onAddToTeamwork,
 }: {
   leadName: string;
   columnId: string;
+  /** The lead's Teamwork card. Null when it has none yet. */
+  teamworkUrl: string | null;
   onMove: (columnId: string) => void;
   onDelete: () => void;
+  onAddToTeamwork: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   return (
@@ -259,6 +266,20 @@ export function LeadCardMenu({
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {teamworkUrl ? (
+            <DropdownMenuItem asChild>
+              <a href={teamworkUrl} target="_blank" rel="noopener noreferrer">
+                <ExternalLink aria-hidden />
+                Open in Teamwork
+                <span className="sr-only"> (new tab)</span>
+              </a>
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onSelect={onAddToTeamwork}>
+              <Upload aria-hidden />
+              Add to Teamwork
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
             <Trash2 aria-hidden />
@@ -270,7 +291,7 @@ export function LeadCardMenu({
         open={confirming}
         onOpenChange={setConfirming}
         title={`Delete ${leadName} from Leads?`}
-        description="The lead leaves the board and the Leads list. The form submission stays on the Submissions page, where it can be tagged as a lead again."
+        description="The lead leaves the board and the Leads list, and its card is deleted from the Teamwork Pipeline board (Teamwork keeps it in its trash). The form submission stays on the Submissions page, where it can be tagged as a lead again."
         confirmLabel="Delete lead"
         onConfirm={onDelete}
       />

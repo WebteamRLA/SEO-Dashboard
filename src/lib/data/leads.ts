@@ -3,6 +3,7 @@ import { cache } from "react";
 import { addDays } from "@/lib/date-range";
 import { submissionToLead } from "@/lib/domain/submission-lead";
 import type { ISODate, Lead } from "@/lib/types";
+import { teamworkCardUrl } from "@/server/teamwork/lead-cards";
 import { getSubmissions } from "./submissions";
 
 /**
@@ -13,7 +14,13 @@ import { getSubmissions } from "./submissions";
 /** All leads, newest first. Shared by everything that renders in one request. Requires a signed-in user. */
 export const getLeads = cache(async (): Promise<Lead[]> => {
   const submissions = await getSubmissions({ leadsOnly: true });
-  return submissions.filter((submission) => !submission.spam).map(submissionToLead);
+  return submissions
+    .filter((submission) => !submission.spam)
+    .map((submission) => {
+      const lead = submissionToLead(submission);
+      if (lead.submission?.teamworkTaskId) lead.submission.teamworkUrl = teamworkCardUrl(lead.submission.teamworkTaskId);
+      return lead;
+    });
 });
 
 export async function getLead(id: string): Promise<Lead | null> {

@@ -30,7 +30,7 @@ const DRAG_TYPE = "application/x-rla-lead";
  * use its "Move to" menu. Like the list, it follows the topbar date range.
  */
 export function LeadPipeline({ range, periodText }: { range: DateRange; periodText: string }) {
-  const { leads, error, moveLead, deleteLead } = useLeads();
+  const { leads, error, moveLead, deleteLead, addToTeamwork } = useLeads();
   const [search, setSearch] = useState("");
   const [source, setSource] = useState(ALL);
 
@@ -55,7 +55,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
       <Panel
         id="all-leads"
         title="All leads"
-        description={`Website submissions tagged as leads, sent in this period (${periodText}). Drag a card to move it, or use its menu.`}
+        description={`Website submissions tagged as leads, sent in this period (${periodText}). Each has a card on the Teamwork Pipeline board, kept in step both ways: drag a card here or there.`}
         actions={
           <>
             <Button variant="outline" size="sm" asChild>
@@ -110,6 +110,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
                   onDropLead={(id) => moveLead(id, column.id)}
                   onMove={moveLead}
                   onDelete={deleteLead}
+                  onAddToTeamwork={addToTeamwork}
                 />
               ))}
             </div>
@@ -127,12 +128,14 @@ function BoardColumn({
   onDropLead,
   onMove,
   onDelete,
+  onAddToTeamwork,
 }: {
   column: LeadColumn;
   leads: Lead[];
   onDropLead: (id: string) => void;
   onMove: (id: string, columnId: string) => void;
   onDelete: (id: string) => void;
+  onAddToTeamwork: (id: string) => void;
 }) {
   const headingId = `column-${column.id}`;
   const [over, setOver] = useState(false);
@@ -189,6 +192,7 @@ function BoardColumn({
                 lead={lead}
                 onMove={(columnId) => onMove(lead.id, columnId)}
                 onDelete={() => onDelete(lead.id)}
+                onAddToTeamwork={() => onAddToTeamwork(lead.id)}
               />
             </li>
           ))
@@ -202,10 +206,12 @@ function LeadCard({
   lead,
   onMove,
   onDelete,
+  onAddToTeamwork,
 }: {
   lead: Lead;
   onMove: (columnId: string) => void;
   onDelete: () => void;
+  onAddToTeamwork: () => void;
 }) {
   const [dragging, setDragging] = useState(false);
   return (
@@ -238,8 +244,10 @@ function LeadCard({
         <LeadCardMenu
           leadName={lead.name}
           columnId={lead.submission?.columnId ?? DEFAULT_LEAD_COLUMN.id}
+          teamworkUrl={lead.submission?.teamworkUrl ?? null}
           onMove={onMove}
           onDelete={onDelete}
+          onAddToTeamwork={onAddToTeamwork}
         />
       </div>
       <div className="flex items-center justify-between gap-2 text-[11px] text-ink-quiet">

@@ -1,11 +1,11 @@
 "use client";
 
-import { createContext, use, useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { leadColumn } from "@/lib/domain/lead-columns";
 import type { Lead } from "@/lib/types";
-import { moveLead as saveLeadColumn, setSubmissionLead } from "@/server/submissions/actions";
+import { addLeadToTeamwork, moveLead as saveLeadColumn, setSubmissionLead } from "@/server/submissions/actions";
 
 interface LeadsStore {
   leads: Lead[];
@@ -14,9 +14,14 @@ interface LeadsStore {
   getLead: (id: string) => Lead | undefined;
   /** Moves a lead to another board column: shown at once, saved in the background. */
   moveLead: (id: string, columnId: string) => void;
-  /** Takes a lead out of Leads (removes its lead tag). The submission itself stays. */
+  /** Takes a lead out of Leads (removes its lead tag) and deletes its Teamwork card. The submission itself stays. */
   deleteLead: (id: string) => void;
+  /** Makes the Teamwork card for a lead that has none. */
+  addToTeamwork: (id: string) => void;
 }
+
+/** How often an open lead page reads moves made on the Teamwork board. */
+const TEAMWORK_POLL_MS = 60_000;
 
 const LeadsContext = createContext<LeadsStore | null>(null);
 
@@ -47,6 +52,14 @@ export function LeadsProvider({
   const [moved, setMoved] = useState<Record<string, string>>({});
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [loaded, setLoaded] = useState(initialLeads);
+
+  // While the page is open and visible, read moves made in Teamwork about once a minute.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, TEAMWORK_POLL_MS);
+    return () => clearInterval(timer);
+  }, [router]);
 
   // Fresh data from the server replaces any local moves: it already includes the saved ones.
   if (initialLeads !== loaded) {
@@ -104,11 +117,27 @@ export function LeadsProvider({
           toast.error(result.error);
           return;
         }
-        toast.success(`${lead.name} deleted from Leads. The submission is still on the Submissions page.`);
+        if (result.warning) toast.warning(result.warning);
+        else toast.success(`${lead.name} deleted from Leads and Teamwork. The submission is still on the Submissions page.`);
         router.refresh();
       });
     },
     [leads, router],
+  );
+
+  const addToTeamwork = useCallback(
+    (id: string) => {
+      startTransition(async () => {
+        const result = await addLeadToTeamwork(id);
+        if (!result.ok) {
+          toast.error(result.error);
+          return;
+        }
+        toast.success("Added to the Teamwork Pipeline board, in Backlog");
+        router.refresh();
+      });
+    },
+    [router],
   );
 
   const store = useMemo<LeadsStore>(
@@ -118,8 +147,9 @@ export function LeadsProvider({
       getLead: (id) => leads.find((lead) => lead.id === id),
       moveLead,
       deleteLead,
+      addToTeamwork,
     }),
-    [leads, error, moveLead, deleteLead],
+    [leads, error, moveLead, deleteLead, addToTeamwork],
   );
 
   return <LeadsContext value={store}>{children}</LeadsContext>;

@@ -28,7 +28,23 @@ const COLUMNS = {
   leadTaggedAt: true,
   leadTaggedBy: true,
   leadColumn: true,
+  teamworkTaskId: true,
 } as const;
+
+type Row = { [K in keyof typeof COLUMNS]: unknown } & {
+  submittedAt: Date;
+  leadTaggedAt: Date | null;
+  fields: unknown;
+};
+
+function toSubmission<T extends Row>(row: T) {
+  return {
+    ...row,
+    submittedAt: row.submittedAt.toISOString(),
+    leadTaggedAt: row.leadTaggedAt?.toISOString() ?? null,
+    fields: toFields(row.fields),
+  };
+}
 
 /**
  * Website form submissions, newest first, as received from the Fluent Forms
@@ -44,12 +60,18 @@ export async function getSubmissions({ leadsOnly = false }: { leadsOnly?: boolea
       orderBy: { submittedAt: "desc" },
       select: COLUMNS,
     });
-    return rows.map((row) => ({
-      ...row,
-      submittedAt: row.submittedAt.toISOString(),
-      leadTaggedAt: row.leadTaggedAt?.toISOString() ?? null,
-      fields: toFields(row.fields),
-    }));
+    return rows.map(toSubmission);
+  } finally {
+    await releaseDb(db);
+  }
+}
+
+/** One submission by id, for Server Actions that already checked the session. Null when it is gone. */
+export async function findSubmission(id: string): Promise<FormSubmission | null> {
+  const db = createDb();
+  try {
+    const row = await db.formSubmission.findUnique({ where: { id }, select: COLUMNS });
+    return row ? toSubmission(row) : null;
   } finally {
     await releaseDb(db);
   }

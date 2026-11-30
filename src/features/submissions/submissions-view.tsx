@@ -47,7 +47,13 @@ function useLeadTagging() {
         toast.error(result.error);
         return;
       }
-      toast.success(next ? `${sender(submission)} added to Leads` : `${sender(submission)} removed from Leads`);
+      if (result.warning) toast.warning(result.warning);
+      else
+        toast.success(
+          next
+            ? `${sender(submission)} added to Leads and to the Teamwork Pipeline board`
+            : `${sender(submission)} removed from Leads and Teamwork`,
+        );
       router.refresh();
     });
   }

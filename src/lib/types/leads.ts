@@ -117,6 +117,9 @@ export interface SubmissionLeadInfo {
   taggedAt: ISODateTime | null;
   /** Its column on the Leads board, by id (src/lib/domain/lead-columns.ts). */
   columnId: string;
+  /** Its card on the Teamwork Pipeline board. Null until the card is made. */
+  teamworkTaskId: number | null;
+  teamworkUrl: string | null;
 }
 
 /** Fields a user may edit directly on a lead. */

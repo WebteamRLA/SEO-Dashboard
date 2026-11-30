@@ -2,6 +2,8 @@
 
 import { useEffect, type MouseEvent, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
+import { ExternalLink, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { formatDateTime } from "@/lib/format";
 import { AnswerList, emailLink, Fields, websiteLink } from "./lead-detail";
@@ -67,7 +69,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function LeadDrawer() {
   const searchParams = useSearchParams();
-  const { getLead, moveLead } = useLeads();
+  const { getLead, moveLead, addToTeamwork } = useLeads();
   const id = searchParams.get(PARAM);
   const lead = id ? getLead(id) : undefined;
 
@@ -95,12 +97,26 @@ export function LeadDrawer() {
                 </SheetDescription>
               </div>
               {lead.submission ? (
-                <div className="w-fit">
+                <div className="flex flex-wrap items-center gap-2">
                   <MoveLeadMenu
                     leadName={lead.name}
                     columnId={lead.submission.columnId}
                     onMove={(columnId) => moveLead(lead.id, columnId)}
                   />
+                  {lead.submission.teamworkUrl ? (
+                    <Button variant="outline" size="sm" asChild>
+                      <a href={lead.submission.teamworkUrl} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink aria-hidden />
+                        Open in Teamwork
+                        <span className="sr-only"> (new tab)</span>
+                      </a>
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" onClick={() => addToTeamwork(lead.id)}>
+                      <Upload aria-hidden />
+                      Add to Teamwork
+                    </Button>
+                  )}
                 </div>
               ) : null}
             </header>

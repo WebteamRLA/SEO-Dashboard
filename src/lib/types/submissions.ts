@@ -29,4 +29,6 @@ export interface FormSubmission {
   leadTaggedBy: string | null;
   /** Its column on the Leads board, by id (src/lib/domain/lead-columns.ts). */
   leadColumn: string;
+  /** Its card on the Teamwork Pipeline board, once created. */
+  teamworkTaskId: number | null;
 }
