@@ -11,7 +11,7 @@ import type { DateRange } from "@/lib/date-range";
 import type { EventsData, KeyEventPage, ReportWindow, SiteEvent, SourceResult } from "@/lib/data/google";
 import { formatNumber, formatPercent } from "@/lib/format";
 import type { BucketUnit } from "@/lib/period-buckets";
-import { AUTOMATIC_EVENTS, eventLabel } from "@/server/google/events";
+import { AUTOMATIC_EVENTS, eventLabel, isAdsCopy } from "@/server/google/events";
 import { tileChange } from "@/features/traffic/delta";
 import { shortenMiddle } from "@/features/traffic/paths";
 import { SourceIssueCard } from "@/features/traffic/source-issue-card";
@@ -41,7 +41,11 @@ const EVENT_COLUMNS: Column<SiteEvent>[] = [
         <span className="flex flex-wrap items-center gap-2 font-medium text-ink">
           {eventLabel(event.name)}
           {event.current.keyEvents > 0 || event.previous.keyEvents > 0 ? (
-            <StatusBadge tone="good" label="Form submission" variant="tag" />
+            isAdsCopy(event.name) ? (
+              <StatusBadge tone="neutral" label="Google Ads copy, not counted" variant="tag" />
+            ) : (
+              <StatusBadge tone="good" label="Form submission" variant="tag" />
+            )
           ) : null}
         </span>
         <span className="font-mono text-[11px] text-ink-quiet">{event.name}</span>
@@ -139,6 +143,7 @@ export function EventsView({
   };
 
   const formEvents = data.events.filter((event) => event.current.keyEvents > 0);
+  const adsCopies = formEvents.filter((event) => isAdsCopy(event.name));
   const automaticCount = data.events.filter((event) => AUTOMATIC_EVENTS.has(event.name)).length;
   const { unit, columns } = visitsTrend(
     daily.map((day) => ({ date: day.date, visits: day.keyEvents, searchAndAi: day.keyEvents })),
@@ -175,7 +180,11 @@ export function EventsView({
       <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-2">
         <Panel
           title="Form submissions by type"
-          description="The events GA4 counts as key events. One form can send more than one, e.g. the site's own and Google Ads'."
+          description={
+            adsCopies.length > 0
+              ? "The site's own form events are counted. Google Ads' conversion tag fires on the same thank-you page, so its copy (grey) is shown but not added."
+              : "The events GA4 counts as key events."
+          }
         >
           {formEvents.length === 0 ? (
             <p className="py-6 text-[13px] text-ink-quiet">No form submissions in this period.</p>
@@ -187,6 +196,8 @@ export function EventsView({
                 label: eventLabel(event.name),
                 value: event.current.keyEvents,
                 display: formatNumber(event.current.keyEvents),
+                secondary: isAdsCopy(event.name) ? "copy" : undefined,
+                muted: isAdsCopy(event.name),
               }))}
             />
           )}

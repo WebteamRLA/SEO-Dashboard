@@ -49,8 +49,14 @@ describe("parseEvents", () => {
     expect(data.events[1]).toMatchObject({ current: { count: 16, keyEvents: 16 }, previous: { count: 20 } });
   });
 
-  it("adds key events across events for each period", () => {
-    expect(data.keyEventTotals).toEqual({ current: 29, previous: 20 });
+  it("counts each form submission once, leaving out the Google Ads copy", () => {
+    expect(data.keyEventTotals).toEqual({ current: 16, previous: 20 });
+  });
+
+  it("filters the Google Ads copies out of the daily and page reports", () => {
+    const { requests } = eventsRequest(WINDOW);
+    expect(JSON.stringify(requests[1]?.dimensionFilter)).toContain("ads_conversion_");
+    expect(JSON.stringify(requests[2]?.dimensionFilter)).toContain("ads_conversion_");
   });
 
   it("orders days by date and drops unknown pages", () => {

@@ -47,13 +47,31 @@ export interface KeyEventPage {
 export interface EventsData {
   /** Most frequent first, current period. */
   events: SiteEvent[];
-  /** All key events (form submissions), both periods. */
+  /** Form submissions, both periods: key events, Google Ads copies left out. */
   keyEventTotals: Comparison<number>;
   /** Current period, one row per day GA4 reported, in date order. */
   daily: KeyEventDay[];
   /** Current period, landing pages with at least one key event, most first. */
   pages: KeyEventPage[];
 }
+
+/**
+ * Google Ads conversion tags ("ads_conversion_SUBMIT_LEAD_FORM_1") fire on the
+ * same thank-you page as the site's own form event, so each submission is a key
+ * event twice. They are shown, but never counted as form submissions.
+ */
+export const ADS_COPY_PREFIX = "ads_conversion_";
+
+export function isAdsCopy(name: string): boolean {
+  return name.toLowerCase().startsWith(ADS_COPY_PREFIX);
+}
+
+/** GA4 filter leaving out the Google Ads copies, for reports that count form submissions. */
+const notAdsCopy = {
+  notExpression: {
+    filter: { fieldName: "eventName", stringFilter: { matchType: "BEGINS_WITH", value: ADS_COPY_PREFIX, caseSensitive: false } },
+  },
+};
 
 /** GA4 sends these on every visit by itself; they say nothing about what people did. */
 export const AUTOMATIC_EVENTS = new Set(["page_view", "session_start", "first_visit", "user_engagement"]);
@@ -100,6 +118,7 @@ function ranges(window: ReportWindow) {
  * 0. every event by name, both periods: count, people, key events;
  * 1. key events per day, current period;
  * 2. landing pages by key events, current period.
+ * 1 and 2 leave out the Google Ads copies, so each submission counts once.
  */
 export function eventsRequest(window: ReportWindow) {
   const current = [{ startDate: window.current.from, endDate: window.current.to }];
@@ -115,12 +134,14 @@ export function eventsRequest(window: ReportWindow) {
         dateRanges: current,
         dimensions: [{ name: "date" }],
         metrics: [{ name: "keyEvents" }],
+        dimensionFilter: notAdsCopy,
         limit: 400,
       },
       {
         dateRanges: current,
         dimensions: [{ name: "landingPage" }],
         metrics: [{ name: "keyEvents" }],
+        dimensionFilter: notAdsCopy,
         metricFilter: { filter: { fieldName: "keyEvents", numericFilter: { operation: "GREATER_THAN", value: { int64Value: "0" } } } },
         orderBys: [{ metric: { metricName: "keyEvents" }, desc: true }],
         limit: 25,
@@ -146,7 +167,7 @@ export function parseEvents(body: unknown): EventsData {
     event[period].count += num(row, 0);
     event[period].people += num(row, 1);
     event[period].keyEvents += num(row, 2);
-    keyEventTotals[period] += num(row, 2);
+    if (!isAdsCopy(name)) keyEventTotals[period] += num(row, 2);
     byName.set(name, event);
   }
   const events = [...byName.values()]
