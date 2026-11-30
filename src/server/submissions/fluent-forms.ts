@@ -23,6 +23,8 @@ export interface ParsedSubmission {
   phone: string | null;
   message: string | null;
   pageUrl: string | null;
+  /** Fluent Forms marked the entry as spam. */
+  spam: boolean;
   fields: SubmissionField[];
 }
 
@@ -90,7 +92,8 @@ export function parseFormEncoded(body: string): Record<string, unknown> {
 
 /** Field names RLA forms are likely to use, best match first. Keys are flattened and lower-cased. */
 const FIELDS = {
-  entryId: ["entry_id", "submission_id", "_submission_id", "submission.id"],
+  // Fluent Forms adds the stored entry under `__submission` (id, status, source_url, ...).
+  entryId: ["__submission.id", "entry_id", "submission_id", "_submission_id", "submission.id"],
   formName: ["form_title", "form_name", "rla_form_name"],
   fullName: ["name", "full_name", "your_name", "fullname", "contact_name", "names"],
   firstName: ["names.first_name", "name.first_name", "first_name", "firstname", "fname"],
@@ -98,7 +101,9 @@ const FIELDS = {
   email: ["email", "email_address", "your_email", "e-mail", "work_email"],
   phone: ["phone", "phone_number", "telephone", "tel", "mobile", "phone_no", "contact_number"],
   message: ["message", "your_message", "comments", "comment", "description", "project_details", "details", "enquiry", "inquiry"],
-  pageUrl: ["rla_page_url", "page_url", "source_url", "embed_url"],
+  pageUrl: ["__submission.source_url", "rla_page_url", "page_url", "source_url", "embed_url"],
+  /** Fluent Forms' entry status: "unread", "read" or "spam". */
+  status: ["__submission.status"],
   /** WordPress's own hidden field: the path of the page the form is on. */
   pagePath: ["_wp_http_referer"],
 } as const;
@@ -200,6 +205,7 @@ export function toSubmission(
     phone: pick(flat, FIELDS.phone),
     message: pick(flat, FIELDS.message),
     pageUrl: pageUrlOf(flat, context.siteUrl),
+    spam: pick(flat, FIELDS.status)?.toLowerCase() === "spam",
     fields,
   };
 }

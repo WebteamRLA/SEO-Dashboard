@@ -68,6 +68,30 @@ describe("toSubmission", () => {
   });
 });
 
+describe("toSubmission with Fluent Forms' __submission block", () => {
+  const body = {
+    ...CONTACT_US,
+    __submission: {
+      id: "402",
+      form_id: "4",
+      status: "unread",
+      source_url: "https://example.com/contact-us/",
+      user_inputs: { email: "Ada@Example.com" },
+    },
+  };
+
+  it("takes the entry id and page from it, and never shows it as an answer", () => {
+    const submission = toSubmission(body, { formName: "F", siteUrl: SITE });
+    expect(submission).toMatchObject({ entryId: "402", pageUrl: "https://example.com/contact-us/", spam: false });
+    expect(submission?.fields.some((field) => /submission/i.test(field.label))).toBe(false);
+  });
+
+  it("marks an entry Fluent Forms flagged as spam", () => {
+    const spam = toSubmission({ ...body, __submission: { ...body.__submission, status: "spam" } }, { formName: "F", siteUrl: SITE });
+    expect(spam?.spam).toBe(true);
+  });
+});
+
 describe("parseFormEncoded", () => {
   it("nests bracketed keys and ignores prototype keys", () => {
     const parsed = parseFormEncoded("names%5Bfirst_name%5D=Ada&__proto__%5Bx%5D=1&tags%5B%5D=a&tags%5B%5D=b");

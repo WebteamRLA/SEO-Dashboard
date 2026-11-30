@@ -134,6 +134,7 @@ export async function handleFluentFormsWebhook(request: Request): Promise<Respon
     phone: submission.phone,
     message: submission.message,
     pageUrl: submission.pageUrl,
+    spam: submission.spam,
     fields: submission.fields as unknown as Prisma.InputJsonValue,
     payload,
   };
