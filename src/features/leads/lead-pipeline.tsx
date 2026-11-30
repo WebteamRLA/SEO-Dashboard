@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { LeadDrawer, openLeadOnClick } from "./lead-drawer";
 import { filterLeads } from "./lead-logic";
 import { LeadSummary } from "./lead-summary";
-import { ACTIVE_FILTER_CLASS, ClearFiltersButton, LeadViewSwitch, MoveLeadMenu, plural, SourceIcon } from "./lead-ui";
+import { ACTIVE_FILTER_CLASS, ClearFiltersButton, LeadCardMenu, LeadViewSwitch, plural, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
 
@@ -30,7 +30,7 @@ const DRAG_TYPE = "application/x-rla-lead";
  * use its "Move to" menu. Like the list, it follows the topbar date range.
  */
 export function LeadPipeline({ range, periodText }: { range: DateRange; periodText: string }) {
-  const { leads, error, moveLead } = useLeads();
+  const { leads, error, moveLead, deleteLead } = useLeads();
   const [search, setSearch] = useState("");
   const [source, setSource] = useState(ALL);
 
@@ -109,6 +109,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
                   leads={byColumn.get(column.id) ?? []}
                   onDropLead={(id) => moveLead(id, column.id)}
                   onMove={moveLead}
+                  onDelete={deleteLead}
                 />
               ))}
             </div>
@@ -125,11 +126,13 @@ function BoardColumn({
   leads,
   onDropLead,
   onMove,
+  onDelete,
 }: {
   column: LeadColumn;
   leads: Lead[];
   onDropLead: (id: string) => void;
   onMove: (id: string, columnId: string) => void;
+  onDelete: (id: string) => void;
 }) {
   const headingId = `column-${column.id}`;
   const [over, setOver] = useState(false);
@@ -182,7 +185,11 @@ function BoardColumn({
         ) : (
           leads.map((lead) => (
             <li key={lead.id}>
-              <LeadCard lead={lead} onMove={(columnId) => onMove(lead.id, columnId)} />
+              <LeadCard
+                lead={lead}
+                onMove={(columnId) => onMove(lead.id, columnId)}
+                onDelete={() => onDelete(lead.id)}
+              />
             </li>
           ))
         )}
@@ -191,7 +198,15 @@ function BoardColumn({
   );
 }
 
-function LeadCard({ lead, onMove }: { lead: Lead; onMove: (columnId: string) => void }) {
+function LeadCard({
+  lead,
+  onMove,
+  onDelete,
+}: {
+  lead: Lead;
+  onMove: (columnId: string) => void;
+  onDelete: () => void;
+}) {
   const [dragging, setDragging] = useState(false);
   return (
     // The name link stretches over the whole card, so a click anywhere opens the lead; the menu sits above it.
@@ -220,11 +235,11 @@ function LeadCard({ lead, onMove }: { lead: Lead; onMove: (columnId: string) => 
           </PeriodLink>
           <p className="truncate text-xs text-ink-quiet">{lead.formName ?? "Website form"}</p>
         </div>
-        <MoveLeadMenu
-          variant="icon"
+        <LeadCardMenu
           leadName={lead.name}
           columnId={lead.submission?.columnId ?? DEFAULT_LEAD_COLUMN.id}
           onMove={onMove}
+          onDelete={onDelete}
         />
       </div>
       <div className="flex items-center justify-between gap-2 text-[11px] text-ink-quiet">

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { leadColumn } from "@/lib/domain/lead-columns";
 import type { Lead } from "@/lib/types";
-import { moveLead as saveLeadColumn } from "@/server/submissions/actions";
+import { moveLead as saveLeadColumn, setSubmissionLead } from "@/server/submissions/actions";
 
 interface LeadsStore {
   leads: Lead[];
@@ -14,6 +14,8 @@ interface LeadsStore {
   getLead: (id: string) => Lead | undefined;
   /** Moves a lead to another board column: shown at once, saved in the background. */
   moveLead: (id: string, columnId: string) => void;
+  /** Takes a lead out of Leads (removes its lead tag). The submission itself stays. */
+  deleteLead: (id: string) => void;
 }
 
 const LeadsContext = createContext<LeadsStore | null>(null);
@@ -43,17 +45,22 @@ export function LeadsProvider({
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [moved, setMoved] = useState<Record<string, string>>({});
+  const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [loaded, setLoaded] = useState(initialLeads);
 
   // Fresh data from the server replaces any local moves: it already includes the saved ones.
   if (initialLeads !== loaded) {
     setLoaded(initialLeads);
     setMoved({});
+    setDeleted(new Set());
   }
 
   const leads = useMemo(
-    () => initialLeads.map((lead) => (moved[lead.id] ? inColumn(lead, moved[lead.id]!) : lead)),
-    [initialLeads, moved],
+    () =>
+      initialLeads
+        .filter((lead) => !deleted.has(lead.id))
+        .map((lead) => (moved[lead.id] ? inColumn(lead, moved[lead.id]!) : lead)),
+    [initialLeads, moved, deleted],
   );
 
   const moveLead = useCallback(
@@ -81,14 +88,38 @@ export function LeadsProvider({
     [leads, router],
   );
 
+  const deleteLead = useCallback(
+    (id: string) => {
+      const lead = leads.find((entry) => entry.id === id);
+      if (!lead) return;
+      setDeleted((current) => new Set(current).add(id));
+      startTransition(async () => {
+        const result = await setSubmissionLead(id, false);
+        if (!result.ok) {
+          setDeleted((current) => {
+            const next = new Set(current);
+            next.delete(id);
+            return next;
+          });
+          toast.error(result.error);
+          return;
+        }
+        toast.success(`${lead.name} deleted from Leads. The submission is still on the Submissions page.`);
+        router.refresh();
+      });
+    },
+    [leads, router],
+  );
+
   const store = useMemo<LeadsStore>(
     () => ({
       leads,
       error,
       getLead: (id) => leads.find((lead) => lead.id === id),
       moveLead,
+      deleteLead,
     }),
-    [leads, error, moveLead],
+    [leads, error, moveLead, deleteLead],
   );
 
   return <LeadsContext value={store}>{children}</LeadsContext>;

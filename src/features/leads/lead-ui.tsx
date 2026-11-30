@@ -2,6 +2,8 @@
 
 import {
   ArrowRightLeft,
+  MoreHorizontal,
+  Trash2,
   Globe,
   KanbanSquare,
   List,
@@ -21,9 +23,16 @@ import {
   DropdownMenuContent,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
+  DropdownMenuItem,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { ConfirmDialog } from "@/components/data/confirm-dialog";
+import { useState } from "react";
 import { LEAD_COLUMNS, leadColumn } from "@/lib/domain/lead-columns";
 import { CURRENCY } from "@/lib/format";
 import type { LeadSource, PipelineStage, StatusTone } from "@/lib/types";
@@ -201,5 +210,70 @@ export function MoveLeadMenu({
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/**
+ * A board card's ⋯ menu: move the lead to another column, or delete it from
+ * Leads. Delete asks first; it removes the lead tag, and the submission stays
+ * on the Submissions page.
+ */
+export function LeadCardMenu({
+  leadName,
+  columnId,
+  onMove,
+  onDelete,
+}: {
+  leadName: string;
+  columnId: string;
+  onMove: (columnId: string) => void;
+  onDelete: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`Actions for ${leadName}`}
+            className="relative z-10 -mt-0.5 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-[#9CA3AF] outline-none hover:bg-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-ink"
+          >
+            <MoreHorizontal className="size-4" aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56" onClick={(event) => event.stopPropagation()}>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <ArrowRightLeft aria-hidden />
+              Move to
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="w-64">
+              <DropdownMenuRadioGroup value={columnId} onValueChange={onMove}>
+                {LEAD_COLUMNS.map((column) => (
+                  <DropdownMenuRadioItem key={column.id} value={column.id}>
+                    <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
+                    {column.name}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+            <Trash2 aria-hidden />
+            Delete lead
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete ${leadName} from Leads?`}
+        description="The lead leaves the board and the Leads list. The form submission stays on the Submissions page, where it can be tagged as a lead again."
+        confirmLabel="Delete lead"
+        onConfirm={onDelete}
+      />
+    </>
   );
 }

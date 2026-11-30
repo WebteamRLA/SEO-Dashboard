@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
-import { isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
+import { DEFAULT_LEAD_COLUMN, isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
 
 export type LeadTagResult = { ok: true } | { ok: false; error: string };
 
@@ -23,7 +23,8 @@ export async function setSubmissionLead(id: unknown, isLead: unknown): Promise<L
       where: { id },
       data: isLead
         ? { isLead: true, leadTaggedAt: new Date(), leadTaggedBy: user.name }
-        : { isLead: false, leadTaggedAt: null, leadTaggedBy: null },
+        : // Tagged again later, it starts over in Backlog.
+          { isLead: false, leadTaggedAt: null, leadTaggedBy: null, leadColumn: DEFAULT_LEAD_COLUMN.id, leadMovedAt: null },
     });
     if (count === 0) return { ok: false, error: "That submission could not be found." };
   } catch (error) {
