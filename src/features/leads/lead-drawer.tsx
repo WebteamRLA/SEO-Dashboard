@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { formatDateTime } from "@/lib/format";
 import { AnswerList, emailLink, Fields, websiteLink } from "./lead-detail";
-import { SourceIcon } from "./lead-ui";
+import { MoveLeadMenu, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 
 /**
@@ -67,7 +67,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function LeadDrawer() {
   const searchParams = useSearchParams();
-  const { getLead } = useLeads();
+  const { getLead, moveLead } = useLeads();
   const id = searchParams.get(PARAM);
   const lead = id ? getLead(id) : undefined;
 
@@ -94,6 +94,15 @@ export function LeadDrawer() {
                   {lead.submittedAt ? ` · ${formatDateTime(lead.submittedAt)}` : ""}
                 </SheetDescription>
               </div>
+              {lead.submission ? (
+                <div className="w-fit">
+                  <MoveLeadMenu
+                    leadName={lead.name}
+                    columnId={lead.submission.columnId}
+                    onMove={(columnId) => moveLead(lead.id, columnId)}
+                  />
+                </div>
+              ) : null}
             </header>
 
             <Section title="Contact">

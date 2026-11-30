@@ -115,6 +115,8 @@ export interface SubmissionLeadInfo {
   /** Who tagged the submission as a lead, and when. */
   taggedBy: string | null;
   taggedAt: ISODateTime | null;
+  /** Its column on the Leads board, by id (src/lib/domain/lead-columns.ts). */
+  columnId: string;
 }
 
 /** Fields a user may edit directly on a lead. */

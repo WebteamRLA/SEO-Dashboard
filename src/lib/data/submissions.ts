@@ -27,6 +27,7 @@ const COLUMNS = {
   isLead: true,
   leadTaggedAt: true,
   leadTaggedBy: true,
+  leadColumn: true,
 } as const;
 
 /**

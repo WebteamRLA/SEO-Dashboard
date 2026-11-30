@@ -1,20 +1,35 @@
 "use client";
 
-import { createContext, use, useMemo, type ReactNode } from "react";
+import { createContext, use, useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { leadColumn } from "@/lib/domain/lead-columns";
 import type { Lead } from "@/lib/types";
+import { moveLead as saveLeadColumn } from "@/server/submissions/actions";
 
 interface LeadsStore {
   leads: Lead[];
   /** Why no leads could be loaded. */
   error: string | null;
   getLead: (id: string) => Lead | undefined;
+  /** Moves a lead to another board column: shown at once, saved in the background. */
+  moveLead: (id: string, columnId: string) => void;
 }
 
 const LeadsContext = createContext<LeadsStore | null>(null);
 
+/** A lead as it looks in `columnId`: the column and the stage group that comes with it. */
+function inColumn(lead: Lead, columnId: string): Lead {
+  if (!lead.submission) return lead;
+  const column = leadColumn(columnId);
+  return { ...lead, stage: lead.stage === "spam" ? "spam" : column.stage, submission: { ...lead.submission, columnId: column.id } };
+}
+
 /**
  * Leads for the pages that show them (Overview, Leads, Revenue), loaded once
  * per visit: website submissions tagged as leads on the Submissions page.
+ * Moving a lead between board columns shows at once and is saved in the
+ * background; a failed save puts the card back.
  */
 export function LeadsProvider({
   initialLeads,
@@ -25,13 +40,55 @@ export function LeadsProvider({
   error?: string | null;
   children: ReactNode;
 }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  const [loaded, setLoaded] = useState(initialLeads);
+
+  // Fresh data from the server replaces any local moves: it already includes the saved ones.
+  if (initialLeads !== loaded) {
+    setLoaded(initialLeads);
+    setMoved({});
+  }
+
+  const leads = useMemo(
+    () => initialLeads.map((lead) => (moved[lead.id] ? inColumn(lead, moved[lead.id]!) : lead)),
+    [initialLeads, moved],
+  );
+
+  const moveLead = useCallback(
+    (id: string, columnId: string) => {
+      const lead = leads.find((entry) => entry.id === id);
+      if (!lead || lead.submission?.columnId === columnId) return;
+      const previous = lead.submission?.columnId ?? null;
+      setMoved((current) => ({ ...current, [id]: columnId }));
+      startTransition(async () => {
+        const result = await saveLeadColumn(id, columnId);
+        if (!result.ok) {
+          setMoved((current) => {
+            const next = { ...current };
+            if (previous) next[id] = previous;
+            else delete next[id];
+            return next;
+          });
+          toast.error(result.error);
+          return;
+        }
+        toast.success(`${lead.name} moved to ${leadColumn(columnId).name}`);
+        router.refresh();
+      });
+    },
+    [leads, router],
+  );
+
   const store = useMemo<LeadsStore>(
     () => ({
-      leads: initialLeads,
+      leads,
       error,
-      getLead: (id) => initialLeads.find((lead) => lead.id === id),
+      getLead: (id) => leads.find((lead) => lead.id === id),
+      moveLead,
     }),
-    [initialLeads, error],
+    [leads, error, moveLead],
   );
 
   return <LeadsContext value={store}>{children}</LeadsContext>;

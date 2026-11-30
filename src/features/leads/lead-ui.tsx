@@ -1,7 +1,10 @@
 "use client";
 
 import {
+  ArrowRightLeft,
   Globe,
+  KanbanSquare,
+  List,
   Link2,
   Mail,
   MousePointerClick,
@@ -11,6 +14,17 @@ import {
   Presentation,
   type LucideIcon,
 } from "lucide-react";
+import { SegmentedControl } from "@/components/data/segmented-control";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { LEAD_COLUMNS, leadColumn } from "@/lib/domain/lead-columns";
 import { CURRENCY } from "@/lib/format";
 import type { LeadSource, PipelineStage, StatusTone } from "@/lib/types";
 import { STAGE_META } from "@/lib/domain/leads";
@@ -109,3 +123,83 @@ export function ClearFiltersButton({ onClick }: { onClick: () => void }) {
 
 /** A filter dropdown that is set reads as active: light blue, like the design. */
 export const ACTIVE_FILTER_CLASS = "border-[#B3DBFF] bg-tone-info-bg font-semibold text-tone-info-fg";
+
+/** List | Pipeline. Each view has its own route, so the options are links. */
+export function LeadViewSwitch({ view }: { view: "list" | "pipeline" }) {
+  return (
+    <SegmentedControl
+      label="Lead view"
+      value={view}
+      options={[
+        { value: "list", label: "List", icon: List, href: "/leads" },
+        { value: "pipeline", label: "Pipeline", icon: KanbanSquare, href: "/leads/pipeline" },
+      ]}
+    />
+  );
+}
+
+/** A board column as a pill, in the column's own colour. */
+export function ColumnPill({ columnId, className }: { columnId: string; className?: string }) {
+  const column = leadColumn(columnId);
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 max-w-[220px] items-center gap-1.5 rounded-full bg-tone-neutral-bg px-2.5 text-xs font-semibold whitespace-nowrap text-ink-body",
+        className,
+      )}
+    >
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
+      <span className="truncate">{column.name}</span>
+    </span>
+  );
+}
+
+/**
+ * "Move to": every board column, the current one checked. The keyboard and
+ * touch way to move a lead; on the board, cards can also be dragged.
+ */
+export function MoveLeadMenu({
+  leadName,
+  columnId,
+  onMove,
+  variant = "button",
+}: {
+  leadName: string;
+  columnId: string;
+  onMove: (columnId: string) => void;
+  /** "button": a labelled button showing the column. "icon": a small icon button, for cards. */
+  variant?: "button" | "icon";
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {variant === "icon" ? (
+          <button
+            type="button"
+            aria-label={`Move ${leadName} to another column`}
+            className="relative z-10 -mt-0.5 -mr-1 flex size-6 shrink-0 items-center justify-center rounded-md text-[#9CA3AF] outline-none hover:bg-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ArrowRightLeft className="size-3.5" aria-hidden />
+          </button>
+        ) : (
+          <Button variant="outline" size="sm" aria-label={`Move ${leadName}: now in ${leadColumn(columnId).name}`}>
+            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: leadColumn(columnId).color }} />
+            {leadColumn(columnId).name}
+            <ArrowRightLeft aria-hidden className="text-ink-quiet" />
+          </Button>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64" onClick={(event) => event.stopPropagation()}>
+        <DropdownMenuLabel>Move to</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={columnId} onValueChange={onMove}>
+          {LEAD_COLUMNS.map((column) => (
+            <DropdownMenuRadioItem key={column.id} value={column.id}>
+              <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: column.color }} />
+              {column.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

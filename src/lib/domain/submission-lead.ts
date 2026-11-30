@@ -1,9 +1,9 @@
 import type { FormSubmission, Lead, LeadSource, SubmissionField } from "@/lib/types";
+import { leadColumn } from "./lead-columns";
 
 /**
  * A website submission tagged as a lead, as a lead. Pure, so it is unit-tested.
- * Leads come only from tagged submissions: there is no pipeline behind them,
- * so every lead sits in the New stage.
+ * A lead's stage follows its column on the Leads board.
  */
 
 /** The answer that says how the person found RLA, by its label. */
@@ -40,6 +40,7 @@ function companyAnswer(fields: readonly SubmissionField[]): string | null {
 export function submissionToLead(submission: FormSubmission): Lead {
   const heardFrom = heardFromAnswer(submission.fields);
   const company = companyAnswer(submission.fields);
+  const column = leadColumn(submission.leadColumn);
   return {
     id: submission.id,
     origin: "website-form",
@@ -59,7 +60,7 @@ export function submissionToLead(submission: FormSubmission): Lead {
       landingPage: null,
       referrer: null,
     },
-    stage: submission.spam ? "spam" : "new",
+    stage: submission.spam ? "spam" : column.stage,
     dealValue: null,
     pipelineNote: null,
     wonOn: null,
@@ -72,6 +73,7 @@ export function submissionToLead(submission: FormSubmission): Lead {
       fields: submission.fields,
       taggedBy: submission.leadTaggedBy,
       taggedAt: submission.leadTaggedAt,
+      columnId: column.id,
     },
   };
 }

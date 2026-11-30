@@ -9,7 +9,7 @@ import { PageBody, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import type { Lead, SubmissionField } from "@/lib/types";
-import { SourceIcon } from "./lead-ui";
+import { MoveLeadMenu, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 
 export function Fields({ items }: { items: readonly { label: string; value: ReactNode }[] }) {
@@ -98,7 +98,7 @@ export function ActivityList({ activity }: { activity: Lead["activity"] }) {
  * comes from the form; the tag is set on the Submissions page.
  */
 export function LeadDetail({ leadId }: { leadId: string }) {
-  const { getLead } = useLeads();
+  const { getLead, moveLead } = useLeads();
   const lead = getLead(leadId);
 
   if (!lead) {
@@ -122,13 +122,22 @@ export function LeadDetail({ leadId }: { leadId: string }) {
       <PageHeader title={lead.name} description={lead.company || undefined} />
       <div className="flex flex-col gap-4">
         <BackLink />
-        {/* The visible name repeats the screen-reader page heading above. */}
-        <div aria-hidden className="flex min-w-0 flex-col gap-1.5">
-          <p className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{lead.name}</p>
-          <p className="text-sm text-ink-quiet">
-            {lead.formName ?? "Website form"}
-            {lead.submittedAt ? ` · ${formatDateTime(lead.submittedAt)}` : ""}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          {/* The visible name repeats the screen-reader page heading above. */}
+          <div aria-hidden className="flex min-w-0 flex-col gap-1.5">
+            <p className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{lead.name}</p>
+            <p className="text-sm text-ink-quiet">
+              {lead.formName ?? "Website form"}
+              {lead.submittedAt ? ` · ${formatDateTime(lead.submittedAt)}` : ""}
+            </p>
+          </div>
+          {lead.submission ? (
+            <MoveLeadMenu
+              leadName={lead.name}
+              columnId={lead.submission.columnId}
+              onMove={(columnId) => moveLead(lead.id, columnId)}
+            />
+          ) : null}
         </div>
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-2">

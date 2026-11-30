@@ -9,6 +9,7 @@ import type { Lead, RevenueBySource } from "@/lib/types";
 import { useLeads } from "./leads-store";
 import { formatMoneyShort, plural } from "./lead-ui";
 
+const OPEN_STAGES = new Set<Lead["stage"]>(["new", "contacted", "meeting", "proposal"]);
 const SEARCH_AND_AI = new Set<Lead["attribution"]["source"]>(["Organic Search", "AI Search"]);
 
 function summarise(leads: readonly Lead[]) {
@@ -18,9 +19,10 @@ function summarise(leads: readonly Lead[]) {
   return {
     total: genuine.length,
     fromSearchAndAi: genuine.filter((lead) => SEARCH_AND_AI.has(lead.attribution.source)).length,
-    fromAi: genuine.filter((lead) => lead.attribution.source === "AI Search").length,
-    referrals: genuine.filter((lead) => lead.attribution.source === "Referral").length,
-    unknown: genuine.filter((lead) => lead.attribution.source === "Unknown").length,
+    open: genuine.filter((lead) => OPEN_STAGES.has(lead.stage)).length,
+    proposals: genuine.filter((lead) => lead.stage === "proposal").length,
+    won: genuine.filter((lead) => lead.stage === "won").length,
+    lost: genuine.filter((lead) => lead.stage === "lost").length,
     sources: [...bySource.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([source, count]) => ({
@@ -56,21 +58,17 @@ export function LeadSummary({ range, periodText }: { range?: DateRange; periodTe
         />
         <MetricCard
           tone="blue"
-          label="From AI search"
-          value={summary.fromAi.toLocaleString("en-US")}
-          detail="Found RLA through ChatGPT and other AI"
+          label="In progress"
+          value={summary.open.toLocaleString("en-US")}
+          detail={`${plural(summary.proposals, "quote or proposal", "quotes or proposals")} out`}
         />
         <MetricCard
           tone="amber"
-          label="Referrals"
-          value={summary.referrals.toLocaleString("en-US")}
-          detail="Sent by someone else"
+          label="Won"
+          value={summary.won.toLocaleString("en-US")}
+          detail="In the WON column"
         />
-        <MetricCard
-          label="Source unknown"
-          value={summary.unknown.toLocaleString("en-US")}
-          detail={'No "How did you find us?" answer'}
-        />
+        <MetricCard label="Lost" value={summary.lost.toLocaleString("en-US")} detail="Did not go ahead" />
       </MetricGrid>
       <Panel
         id="leads-by-source"

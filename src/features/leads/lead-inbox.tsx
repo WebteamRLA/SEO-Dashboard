@@ -15,11 +15,14 @@ import type { DateRange } from "@/lib/date-range";
 import { LeadDrawer, openLead, openLeadOnClick } from "./lead-drawer";
 import { filterLeads } from "./lead-logic";
 import { LeadSummary } from "./lead-summary";
-import { ACTIVE_FILTER_CLASS, ClearFiltersButton, plural, SourceIcon } from "./lead-ui";
+import { LEAD_COLUMNS, leadColumn } from "@/lib/domain/lead-columns";
+import { ACTIVE_FILTER_CLASS, ClearFiltersButton, ColumnPill, LeadViewSwitch, plural, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
 
 const SOURCE_OPTIONS = LEAD_SOURCES.map((source) => ({ value: source, label: source }));
+const STAGE_OPTIONS = LEAD_COLUMNS.map((column) => ({ value: column.id, label: column.name }));
+const columnOf = (lead: Lead) => leadColumn(lead.submission?.columnId);
 
 const COLUMNS: Column<Lead>[] = [
   {
@@ -82,6 +85,12 @@ const COLUMNS: Column<Lead>[] = [
     cell: (lead) => <span className="block max-w-[200px] truncate text-ink-body">{lead.formName ?? "—"}</span>,
   },
   {
+    id: "stage",
+    header: "Stage",
+    sortValue: (lead) => LEAD_COLUMNS.indexOf(columnOf(lead)),
+    cell: (lead) => <ColumnPill columnId={columnOf(lead).id} />,
+  },
+  {
     id: "tagged-by",
     header: "Tagged by",
     hideBelow: "xl",
@@ -106,16 +115,21 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
   const { leads, error } = useLeads();
   const [search, setSearch] = useState("");
   const [source, setSource] = useState(ALL);
+  const [stage, setStage] = useState(ALL);
 
   const rows = useMemo(
-    () => filterLeads(leads, { search, source, range, stage: ALL }),
-    [leads, search, source, range],
+    () =>
+      filterLeads(leads, { search, source, range, stage: ALL }).filter(
+        (lead) => stage === ALL || columnOf(lead).id === stage,
+      ),
+    [leads, search, source, range, stage],
   );
 
-  const filtered = search.trim() !== "" || source !== ALL;
+  const filtered = search.trim() !== "" || source !== ALL || stage !== ALL;
   function clearFilters() {
     setSearch("");
     setSource(ALL);
+    setStage(ALL);
   }
 
   return (
@@ -127,12 +141,15 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
         title="All leads"
         description={`Website submissions tagged as leads, sent in this period (${periodText}), newest first. Tag or untag them on the Submissions page.`}
         actions={
-          <Button variant="outline" size="sm" asChild>
-            <PeriodLink href="/submissions">
-              <FileInput aria-hidden />
-              Go to Submissions
-            </PeriodLink>
-          </Button>
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <PeriodLink href="/submissions">
+                <FileInput aria-hidden />
+                Go to Submissions
+              </PeriodLink>
+            </Button>
+            <LeadViewSwitch view="list" />
+          </>
         }
         flush
         toolbar={
@@ -145,6 +162,14 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
               options={SOURCE_OPTIONS}
               onChange={setSource}
               className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
+            />
+            <FilterSelect
+              label="Filter by pipeline stage"
+              allLabel="All stages"
+              value={stage}
+              options={STAGE_OPTIONS}
+              onChange={setStage}
+              className={stage !== ALL ? ACTIVE_FILTER_CLASS : undefined}
             />
             {filtered ? <ClearFiltersButton onClick={clearFilters} /> : null}
             <span className="text-xs text-ink-quiet sm:ml-auto">{plural(rows.length, "lead")}</span>

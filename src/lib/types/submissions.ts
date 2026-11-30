@@ -27,4 +27,6 @@ export interface FormSubmission {
   leadTaggedAt: ISODateTime | null;
   /** Who tagged it, by name. */
   leadTaggedBy: string | null;
+  /** Its column on the Leads board, by id (src/lib/domain/lead-columns.ts). */
+  leadColumn: string;
 }

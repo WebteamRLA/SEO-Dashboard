@@ -112,9 +112,7 @@ export function OverviewView({
     const inPeriod = leads.filter((lead) => isWithin(lead.submittedAt, range));
     const metrics = computeLeadMetrics(inPeriod);
     const sources = countLeadsBySource(inPeriod);
-    const countOf = (source: LeadSource) => sources.find((row) => row.source === source)?.count ?? 0;
-    const fromAi = countOf("AI Search");
-    const referrals = countOf("Referral");
+    const open = inPeriod.filter((lead) => ["new", "contacted", "meeting", "proposal"].includes(lead.stage)).length;
     const recent = inPeriod
       .filter((lead) => lead.stage !== "spam")
       .sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""))
@@ -126,7 +124,7 @@ export function OverviewView({
       partial: bucket.partial,
       leads: computeLeadMetrics(inPeriod.filter((lead) => isWithin(lead.submittedAt, bucket.range))).genuine,
     }));
-    return { metrics, sources, fromAi, referrals, recent, trend, trendUnit: unit };
+    return { metrics, sources, open, recent, trend, trendUnit: unit };
   }, [leads, range, today]);
 
   const searchLeads = stats.sources
@@ -151,15 +149,15 @@ export function OverviewView({
             detail="Organic Search, excl. spam"
           />
           <MetricCard
-            tone="blue"
-            label="AI leads"
-            value={formatNumber(stats.fromAi)}
-            detail="Found RLA through ChatGPT and other AI"
+            tone="amber"
+            label="Won"
+            value={formatNumber(stats.metrics.won)}
+            detail="Leads from this period now in WON"
           />
           <MetricCard
-            label="Referrals"
-            value={formatNumber(stats.referrals)}
-            detail="Sent by someone else"
+            label="In progress"
+            value={formatNumber(stats.open)}
+            detail="Leads from this period still open"
           />
         </MetricGrid>
 

@@ -340,6 +340,9 @@ model FormSubmission {
   leadTaggedAt DateTime? @map("lead_tagged_at")
   /// Who tagged it, by name at the time, so it survives removed access.
   leadTaggedBy String?   @map("lead_tagged_by")
+  /// The lead's column on the Leads board (src/lib/domain/lead-columns.ts), e.g. "first-contact".
+  leadColumn   String    @default("backlog") @map("lead_column")
+  leadMovedAt  DateTime? @map("lead_moved_at")
   /// Every answer as [{ label, value }], in the order the form sent them.
   fields       Json
   /// The webhook body, flattened, kept so values can be re-mapped later.

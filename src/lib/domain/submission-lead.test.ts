@@ -21,6 +21,7 @@ const SUBMISSION: FormSubmission = {
   isLead: true,
   leadTaggedAt: "2026-11-30T08:00:00.000Z",
   leadTaggedBy: "Raihan",
+  leadColumn: "backlog",
 };
 
 describe("sourceForAnswer", () => {
@@ -66,6 +67,15 @@ describe("submissionToLead", () => {
       submission: { taggedBy: "Raihan" },
     });
     expect(lead.submission?.fields).toHaveLength(3);
+  });
+
+  it("takes its stage from its board column", () => {
+    expect(submissionToLead({ ...SUBMISSION, leadColumn: "sent-quote" })).toMatchObject({
+      stage: "proposal",
+      submission: { columnId: "sent-quote" },
+    });
+    expect(submissionToLead({ ...SUBMISSION, leadColumn: "won" }).stage).toBe("won");
+    expect(submissionToLead({ ...SUBMISSION, leadColumn: "gone" }).submission?.columnId).toBe("backlog");
   });
 
   it("names a lead without a name by its company, then email", () => {

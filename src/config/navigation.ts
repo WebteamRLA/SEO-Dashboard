@@ -85,8 +85,11 @@ export const NAVIGATION: NavGroup[] = [
     label: "Leads",
     icon: Inbox,
     section: "results",
-    // Website submissions tagged as leads on the Submissions page.
-    items: [{ label: "Lead Inbox", href: "/leads", periodScoped: true }],
+    // Website submissions tagged as leads. List and Pipeline switch with a toggle inside the page.
+    items: [
+      { label: "Lead Inbox", tabLabel: "List", href: "/leads", periodScoped: true },
+      { label: "Lead Pipeline", tabLabel: "Pipeline", href: "/leads/pipeline", periodScoped: true },
+    ],
   },
   {
     id: "revenue",

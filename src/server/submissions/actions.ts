@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
+import { isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
 
 export type LeadTagResult = { ok: true } | { ok: false; error: string };
 
@@ -32,6 +33,30 @@ export async function setSubmissionLead(id: unknown, isLead: unknown): Promise<L
     await releaseDb(db);
   }
   // Leads show on Leads, Overview, Revenue and in the bell.
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Moves a lead to another column on the Leads board. Any signed-in team member may move leads. */
+export async function moveLead(id: unknown, columnId: unknown): Promise<LeadTagResult> {
+  await requireSessionUser();
+  if (typeof id !== "string" || id.length === 0 || id.length > 100) {
+    return { ok: false, error: "That lead could not be found." };
+  }
+  if (!isLeadColumnId(columnId)) return { ok: false, error: "That column does not exist." };
+  const db = createDb();
+  try {
+    const { count } = await db.formSubmission.updateMany({
+      where: { id, isLead: true },
+      data: { leadColumn: columnId, leadMovedAt: new Date() },
+    });
+    if (count === 0) return { ok: false, error: "That lead could not be found. It may have been untagged." };
+  } catch (error) {
+    console.error("Moving a lead failed:", describeError(error));
+    return { ok: false, error: `The lead could not be moved to ${leadColumn(columnId).name}. Try again.` };
+  } finally {
+    await releaseDb(db);
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
