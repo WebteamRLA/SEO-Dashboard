@@ -20,8 +20,12 @@ interface LeadsStore {
   addToTeamwork: (id: string) => void;
 }
 
-/** How often an open lead page reads moves made on the Teamwork board. */
-const TEAMWORK_POLL_MS = 60_000;
+/**
+ * How often an open lead page asks whether leads changed (a move on the
+ * Teamwork board, a new tag). The answer is tiny; the page reloads its data
+ * only when something changed.
+ */
+const CHANGES_POLL_MS = 5_000;
 
 const LeadsContext = createContext<LeadsStore | null>(null);
 
@@ -53,12 +57,33 @@ export function LeadsProvider({
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(new Set());
   const [loaded, setLoaded] = useState(initialLeads);
 
-  // While the page is open and visible, read moves made in Teamwork about once a minute.
+  // While the page is open and visible, pick up changes made elsewhere (mostly the Teamwork board).
   useEffect(() => {
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, TEAMWORK_POLL_MS);
-    return () => clearInterval(timer);
+    let last: string | null = null;
+    let busy = false;
+    async function check() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const response = await fetch("/api/leads/changes", { cache: "no-store" });
+        if (!response.ok) return;
+        const { version } = (await response.json()) as { version?: string };
+        if (!version) return;
+        if (last !== null && version !== last) router.refresh();
+        last = version;
+      } catch {
+        // Offline for a moment: the next check catches up.
+      } finally {
+        busy = false;
+      }
+    }
+    void check();
+    const timer = setInterval(check, CHANGES_POLL_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
   }, [router]);
 
   // Fresh data from the server replaces any local moves: it already includes the saved ones.
