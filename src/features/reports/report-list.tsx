@@ -5,7 +5,6 @@ import { Check, Download, Eye, FileText, Loader2 } from "lucide-react";
 import { PeriodLink, usePeriodHref } from "@/components/layout/period-link";
 import { Panel } from "@/components/data/panel";
 import { DataTable, type Column } from "@/components/data/data-table";
-import { SegmentedControl } from "@/components/data/segmented-control";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { ReportListRow, ReportPreview } from "@/lib/data/reports";
 import { formatDate, formatMonth, formatNumber } from "@/lib/format";
@@ -167,15 +166,6 @@ export function ReportList({ rows, report }: { rows: ReportListRow[]; report: Re
           bodyClassName="grid gap-8 py-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(320px,0.9fr)]"
         >
           <div className="flex min-w-0 flex-col gap-5">
-            <div className="flex flex-col gap-1.5">
-              <span className="text-[13px] font-medium text-ink-body">Report type</span>
-              <SegmentedControl
-                label="Report type"
-                options={[{ value: "kind", label: report.kind === "Monthly report" ? "Monthly" : "Custom period" }]}
-                value="kind"
-                className="self-start"
-              />
-            </div>
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-ink-body">Report for</span>
               <span className="text-[15px] font-semibold text-ink">{report.title}</span>
