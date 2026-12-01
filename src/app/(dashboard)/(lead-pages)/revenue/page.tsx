@@ -24,8 +24,8 @@ export default async function RevenuePage({
 
   return (
     <PageBody>
-      <PageHeader title="Revenue" description={`Won deals from the lead pipeline. ${periodText}`} phase="P2" />
-      <PreviewNotice phase="P2" />
+      <PageHeader title="Revenue" description={`Won deals from the lead pipeline. ${periodText}`} phase="P3" />
+      <PreviewNotice phase="P3" />
       <RevenueView range={period.range} periodText={periodText} months={months.filter((key) => key !== toMonthKey(today))} />
     </PageBody>
   );
