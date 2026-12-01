@@ -8,7 +8,7 @@ export default function RootNotFound() {
       <div className="flex flex-col items-center gap-1.5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/rla-logo.svg" alt="Right Left Agency" width={166} height={17} className="block h-auto w-[166px]" />
-        <span className="pl-5 text-[11px] leading-[1.2] tracking-[0.08em] text-[#556cce] uppercase">Client dashboard</span>
+        <span className="pl-5 text-[11px] leading-[1.2] tracking-[0.08em] text-[#556cce] uppercase">SEO Dashboard</span>
       </div>
       <div className="flex w-full max-w-[400px] flex-col items-center gap-5 rounded-2xl border border-border bg-card p-8 shadow-[0_1px_2px_#1118270a,0_12px_32px_#1118270a]">
         <div className="flex flex-col gap-1.5">

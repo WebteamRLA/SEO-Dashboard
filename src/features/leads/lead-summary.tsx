@@ -28,7 +28,7 @@ function summarise(leads: readonly Lead[]) {
       .map(([source, count]) => ({
         label: source,
         value: count,
-        muted: !SEARCH_AND_AI.has(source as Lead["attribution"]["source"]),
+        other: !SEARCH_AND_AI.has(source as Lead["attribution"]["source"]),
       })),
   };
 }
@@ -81,7 +81,7 @@ export function LeadSummary({ range, periodText }: { range?: DateRange; periodTe
         actions={
           <Legend>
             <LegendItem color="var(--bar)" label="Search and AI" />
-            <LegendItem color="var(--bar-muted)" label="Other" />
+            <LegendItem color="var(--bar-other)" label="Other" />
           </Legend>
         }
       >

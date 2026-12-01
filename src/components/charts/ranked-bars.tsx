@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+
 export interface RankedBar {
   label: string;
   value: number;
@@ -5,8 +7,10 @@ export interface RankedBar {
   display?: string;
   /** Quiet text after the value, such as a share ("13%"). */
   secondary?: string;
-  /** Grey bar for rows outside the highlighted group ("Other" channels). */
+  /** Grey bar for rows that are shown but switched off, such as a duplicate event. */
   muted?: boolean;
+  /** Violet bar for rows outside the highlighted group ("Other" lead sources). */
+  other?: boolean;
 }
 
 /**
@@ -30,7 +34,7 @@ export function RankedBars({ rows, label, labelWidth = 110 }: { rows: RankedBar[
           <span className="truncate text-[13px] text-ink-body" title={row.label}>{row.label}</span>
           <span className="h-2 min-w-0 rounded bg-bar-track">
             <span
-              className={row.muted ? "block h-full rounded bg-bar-muted" : "block h-full rounded bg-bar"}
+              className={cn("block h-full rounded", row.muted ? "bg-bar-muted" : row.other ? "bg-bar-other" : "bg-bar")}
               style={{ width: `${(row.value / max) * 100}%` }}
             />
           </span>

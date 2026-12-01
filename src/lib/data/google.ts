@@ -103,6 +103,17 @@ export async function getGoogleOverview(range: DateRange, today: ISODate): Promi
   return { window, search, traffic };
 }
 
+/** All website visits (GA4 sessions) for the period and the one before, for the Conversion page. */
+export async function getVisits(
+  range: DateRange,
+  today: ISODate,
+): Promise<{ window: ReportWindow | null; visits: GoogleSource<TrafficTotals> }> {
+  await requireSessionUser();
+  const window = reportWindow(range, today);
+  if (!window) return { window, visits: EMPTY };
+  return { window, visits: await load(() => fetchTrafficTotals(window)) };
+}
+
 export interface SearchAnalytics extends SearchBreakdown {
   totals: Comparison<SearchTotals>;
 }

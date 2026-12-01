@@ -6,6 +6,7 @@ import {
   FileInput,
   MousePointerClick,
   FileText,
+  Filter,
   House,
   Inbox,
   Map,
@@ -99,6 +100,14 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Lead Inbox", tabLabel: "List", href: "/leads", periodScoped: true },
       { label: "Lead Pipeline", tabLabel: "Pipeline", href: "/leads/pipeline", periodScoped: true },
     ],
+  },
+  {
+    id: "conversion",
+    label: "Conversion",
+    icon: Filter,
+    section: "results",
+    // How visits turn into enquiries, leads and won deals.
+    items: [{ label: "Conversion", href: "/conversion", periodScoped: true }],
   },
   {
     id: "revenue",

@@ -90,7 +90,7 @@ export function SidebarBrand({ onNavigate }: { onNavigate?: () => void }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/rla-logo.svg" alt="Right Left Agency" width={166} height={17} className="block h-auto w-[166px]" />
         </Link>
-        <span className="pl-5 text-[11px] leading-[1.2] tracking-[0.08em] text-[#556cce] uppercase">Client dashboard</span>
+        <span className="pl-5 text-[11px] leading-[1.2] tracking-[0.08em] text-[#556cce] uppercase">SEO Dashboard</span>
       </div>
     </div>
   );

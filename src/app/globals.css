@@ -37,6 +37,7 @@
   --color-bar: var(--bar);
   --color-bar-light: var(--bar-light);
   --color-bar-muted: var(--bar-muted);
+  --color-bar-other: var(--bar-other);
   --color-bar-track: var(--bar-track);
   --color-primary-hover: var(--primary-hover);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -110,6 +111,8 @@
   --bar: #0091ff;
   --bar-light: #d6e9fb;
   --bar-muted: #c4c9d1;
+  /* "Other" categories next to the blue ones (lead sources): a colour, so a lone bar never reads as a scrollbar. */
+  --bar-other: #a78bfa;
   --bar-track: #f3f4f6;
 
   /* Sidebar */

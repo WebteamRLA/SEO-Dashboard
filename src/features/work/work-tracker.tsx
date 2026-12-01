@@ -205,7 +205,6 @@ function TaskBoard({
               className="flex max-h-[calc(100dvh-12rem)] min-h-40 flex-col gap-2 rounded-xl border border-border bg-[#F9FAFB] p-2.5"
             >
               <header className={cn("relative flex items-center gap-2 overflow-hidden rounded-lg px-2.5 py-1.5", style.row)}>
-                <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", style.bar)} />
                 <h3 id={headingId} className={cn("text-xs font-bold tracking-[0.06em] uppercase", style.label)}>
                   {group.name}
                 </h3>

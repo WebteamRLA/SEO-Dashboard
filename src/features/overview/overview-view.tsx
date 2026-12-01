@@ -56,7 +56,6 @@ const SEARCH_SOURCES = new Set<LeadSource>(["Organic Search", "AI Search"]);
 
 const BAR_BLUE = "#0091FF";
 const BAR_LIGHT = "#D6E9FB";
-const BAR_GREY = "#C4C9D1";
 
 /** The design's "View details" header link. Keeps the selected period. */
 function DetailsLink({ href, children = "View details", about }: { href: string; children?: ReactNode; about?: string }) {
@@ -140,24 +139,24 @@ export function OverviewView({
             tone="green"
             label="Leads"
             value={formatNumber(stats.metrics.genuine)}
-            detail="Website submissions tagged as leads in this period"
+            detail="Tagged leads"
           />
           <MetricCard
             tone="green"
             label="Organic leads"
             value={formatNumber(stats.metrics.organic)}
-            detail="Organic Search, excl. spam"
+            detail="From Google search"
           />
           <MetricCard
             tone="amber"
             label="Won"
             value={formatNumber(stats.metrics.won)}
-            detail="Leads from this period now in WON"
+            detail="Became clients"
           />
           <MetricCard
             label="In progress"
             value={formatNumber(stats.open)}
-            detail="Leads from this period still open"
+            detail="Still open"
           />
         </MetricGrid>
 
@@ -192,7 +191,7 @@ export function OverviewView({
                 aside={
                   <Legend>
                     <LegendItem color={BAR_BLUE} label="Search and AI" />
-                    <LegendItem color={BAR_GREY} label="Other" />
+                    <LegendItem color="var(--bar-other)" label="Other" />
                   </Legend>
                 }
               >
@@ -205,7 +204,7 @@ export function OverviewView({
                       rows={stats.sources.map((row) => ({
                         label: row.source,
                         value: row.count,
-                        muted: !SEARCH_SOURCES.has(row.source),
+                        other: !SEARCH_SOURCES.has(row.source),
                       }))}
                     />
                   </div>
@@ -250,8 +249,8 @@ export function OverviewView({
             suffix={`/${formatNumber(taskCounts.total)}`}
             detail={
               planProgress
-                ? `${planProgress.percent}% of this period's plan · ${formatNumber(planProgress.completed)} of ${formatNumber(planProgress.total)} SEO tasks`
-                : `Completed in this period`
+                ? `${planProgress.percent}% of the plan`
+                : `Done in this period`
             }
           />
           <MetricCard
@@ -267,7 +266,7 @@ export function OverviewView({
               value={formatNumber(yearlyPlan.percent)}
               suffix="%"
               footer={<ProgressBar progress={yearlyPlan} label={`Yearly strategy progress, ${planYear}`} tone="good" />}
-              detail={`${formatNumber(yearlyPlan.completed)} of ${formatNumber(yearlyPlan.total)} SEO tasks in ${planYear}`}
+              detail={`${formatNumber(yearlyPlan.completed)} of ${formatNumber(yearlyPlan.total)} tasks in ${planYear}`}
             />
           ) : (
             <MetricCard tone="green" label="Yearly plan" value="—" detail={TEAMWORK_DOWN} />

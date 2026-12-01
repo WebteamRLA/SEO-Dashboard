@@ -151,3 +151,30 @@ export async function moveLead(id: unknown, columnId: unknown): Promise<LeadTagR
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+export type SubmissionStatus = "none" | "lead" | "spam";
+const STATUSES: readonly SubmissionStatus[] = ["none", "lead", "spam"];
+
+/**
+ * Sets what a submission is, from the dropdown on Submissions: a lead (in
+ * Leads, with a Teamwork card), spam (hidden, and out of Leads and Teamwork),
+ * or neither. Any signed-in team member may set it.
+ */
+export async function setSubmissionStatus(id: unknown, status: unknown): Promise<LeadTagResult> {
+  await requireSessionUser();
+  if (!validId(id) || !STATUSES.includes(status as SubmissionStatus)) return { ok: false, error: NOT_FOUND };
+
+  const db = createDb();
+  try {
+    const row = await db.formSubmission.findUnique({ where: { id }, select: { id: true } });
+    if (!row) return { ok: false, error: NOT_FOUND };
+    await db.formSubmission.update({ where: { id }, data: { spam: status === "spam" } });
+  } catch (error) {
+    console.error("Marking a submission failed:", describeError(error));
+    return { ok: false, error: "The change could not be saved. Try again." };
+  } finally {
+    await releaseDb(db);
+  }
+  // Leads in or out, with the Teamwork card made or removed to match.
+  return setSubmissionLead(id, status === "lead");
+}

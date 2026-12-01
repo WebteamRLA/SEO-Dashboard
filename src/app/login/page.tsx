@@ -24,7 +24,7 @@ export default async function LoginPage({
         <div className="flex flex-col items-center gap-1.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/rla-logo.svg" alt="Right Left Agency" width={220} height={22} className="block h-auto w-[220px]" />
-          <span className="pl-[26px] text-xs tracking-[0.08em] text-[#556cce] uppercase">Client dashboard</span>
+          <span className="pl-[26px] text-xs tracking-[0.08em] text-[#556cce] uppercase">SEO Dashboard</span>
         </div>
 
         <div className="flex w-full flex-col items-center gap-5 rounded-2xl border border-border bg-card p-8 text-center shadow-[0_1px_2px_#1118270a,0_12px_32px_#1118270a]">
