@@ -36,7 +36,7 @@ import {
   type TrafficTotals,
 } from "./reports";
 import { parseTrafficOverview, trafficOverviewRequests, type TrafficOverview } from "./traffic-overview";
-import { eventsRequest, parseEvents, type EventsData } from "./events";
+import { eventListRequest, eventsRequest, parseEvents, type EventsData } from "./events";
 
 export class GoogleRequestError extends Error {
   constructor(message: string) {
@@ -96,8 +96,18 @@ async function send(service: string, url: string, body: unknown): Promise<Respon
   }
 }
 
+/** Google is now and then slow for a moment: a request that times out is tried once more. */
+async function sendWithRetry(service: string, url: string, body: unknown): Promise<Response> {
+  try {
+    return await send(service, url, body);
+  } catch (error) {
+    if (error instanceof GoogleRequestError && /did not respond in time/.test(error.message)) return send(service, url, body);
+    throw error;
+  }
+}
+
 async function post<T>(service: string, url: string, body: unknown): Promise<T> {
-  let response = await send(service, url, body);
+  let response = await sendWithRetry(service, url, body);
   if (response.status === 401) {
     // The cached token was revoked early (e.g. the key was rotated): get a new one, once.
     token = null;
@@ -211,6 +221,14 @@ export async function fetchEvents(window: ReportWindow): Promise<EventsData> {
   const property = getGa4PropertyId();
   return cached(`ga4-events|${property}|${window.current.from}|${window.current.to}`, async () =>
     parseEvents(await post("Google Analytics", ga4BatchUrl(property), eventsRequest(window))),
+  );
+}
+
+/** Just the list of events the site sent and their counts: what Settings › Conversion needs. */
+export async function fetchEventList(window: ReportWindow): Promise<EventsData> {
+  const property = getGa4PropertyId();
+  return cached(`ga4-event-list|${property}|${window.current.from}|${window.current.to}`, async () =>
+    parseEvents(await post("Google Analytics", ga4BatchUrl(property), eventListRequest(window))),
   );
 }
 

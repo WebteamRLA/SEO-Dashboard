@@ -11,6 +11,7 @@ import {
   fetchTrafficBreakdown,
   fetchTrafficOverview,
   fetchTrafficTotals,
+  fetchEventList,
   type SearchBreakdown,
 } from "@/server/google/client";
 import type { TrafficOverview } from "@/server/google/traffic-overview";
@@ -176,6 +177,17 @@ export async function getEvents(
   const window = reportWindow(range, today);
   if (!window) return { window, events: EMPTY };
   return { window, events: await load(() => fetchEvents(window)) };
+}
+
+/** Just the events the site sent in the period, for Settings › Conversion. */
+export async function getEventList(
+  range: DateRange,
+  today: ISODate,
+): Promise<{ window: ReportWindow | null; events: SourceResult<EventsData> }> {
+  await requireSessionUser();
+  const window = reportWindow(range, today);
+  if (!window) return { window, events: EMPTY };
+  return { window, events: await load(() => fetchEventList(window)) };
 }
 
 /** GA4 engagement for Behavior Analytics, for the selected period against the one before. */

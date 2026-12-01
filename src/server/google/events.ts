@@ -150,6 +150,11 @@ export function eventsRequest(window: ReportWindow) {
   };
 }
 
+/** Only report 0 of eventsRequest: every event by name, both periods. Lighter, for Settings. */
+export function eventListRequest(window: ReportWindow) {
+  return { requests: eventsRequest(window).requests.slice(0, 1) };
+}
+
 const ga4Date = (value: string): ISODate => `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
 
 export function parseEvents(body: unknown): EventsData {

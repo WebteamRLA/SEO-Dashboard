@@ -3,6 +3,8 @@ import { Panel } from "@/components/data/panel";
 import { PeriodLink } from "@/components/layout/period-link";
 import { StatusBadge } from "@/components/data/status-badge";
 import { percentOf, WAITING_DAYS, type Conversion, type WaitingLead } from "@/lib/domain/conversion";
+import type { KeyEventRow } from "@/lib/domain/key-events";
+import { eventLabel } from "@/server/google/events";
 import { formatDate, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +13,84 @@ export interface Visits {
   current: number;
   /** Why there are no visits, when there are none. */
   issue: string | null;
+}
+
+/** The key events chosen in Settings › Conversion, counted for the period; or why they could not be. */
+export type KeyEventsBlock =
+  | { status: "ok"; rows: KeyEventRow[]; custom: boolean }
+  | { status: "issue"; message: string };
+
+function changeText(current: number, previous: number): { text: string; tone: string } {
+  if (previous === 0) return current > 0 ? { text: "New", tone: "text-tone-good-fg" } : { text: "—", tone: "text-ink-quiet" };
+  const change = Math.round(((current - previous) / previous) * 100);
+  if (change === 0) return { text: "No change", tone: "text-ink-quiet" };
+  return { text: `${change > 0 ? "▲" : "▼"} ${Math.abs(change)}%`, tone: change > 0 ? "text-tone-good-fg" : "text-tone-critical-fg" };
+}
+
+/** The Key events panel: each chosen event's count, its change, and a bar against the biggest. */
+function KeyEventsPanel({ block, visits, periodText }: { block: KeyEventsBlock; visits: Visits; periodText: string }) {
+  const settingsLink = (
+    <PeriodLink href="/settings/conversion" className="text-[13px] font-medium text-primary hover:underline">
+      Choose key events
+    </PeriodLink>
+  );
+  if (block.status === "issue") {
+    return (
+      <Panel title="Key events" description="From Google Analytics" actions={settingsLink}>
+        <p className="py-2 text-[13px] text-ink-quiet">Google Analytics could not be read: {block.message}</p>
+      </Panel>
+    );
+  }
+  const total = block.rows.reduce((sum, row) => sum + row.current, 0);
+  const previousTotal = block.rows.reduce((sum, row) => sum + row.previous, 0);
+  const max = Math.max(1, ...block.rows.map((row) => row.current));
+  const totalChange = changeText(total, previousTotal);
+  return (
+    <Panel
+      title="Key events"
+      description={`${block.custom ? "Chosen in Settings › Conversion" : "GA4's own key events, until some are chosen in Settings"} · ${periodText}`}
+      actions={settingsLink}
+    >
+      {block.rows.length === 0 ? (
+        <p className="py-2 text-[13px] text-ink-quiet">No key events chosen yet. Choose the events that count as conversions in Settings › Conversion.</p>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <p className="rounded-lg border border-line bg-surface-subtle px-3.5 py-2.5 text-[13px] text-ink-body">
+            <b className="font-semibold text-ink">{formatNumber(total)} key events</b> in this period
+            {visits.issue ? null : (
+              <>
+                {" "}
+                from {formatNumber(visits.current)} visits: <b className="font-semibold text-tone-good-fg">{rate(total, visits.current)}</b>
+              </>
+            )}
+            <span className={cn("ml-1 font-medium", totalChange.tone)}> · {totalChange.text} vs. the period before</span>
+          </p>
+          <ul className="flex flex-col gap-3">
+            {block.rows.map((row) => {
+              const change = changeText(row.current, row.previous);
+              return (
+                <li key={row.name} className="grid grid-cols-[minmax(0,220px)_minmax(0,1fr)_auto] items-center gap-3">
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <span className="truncate text-[13px] font-medium text-ink" title={eventLabel(row.name)}>
+                      {eventLabel(row.name)}
+                    </span>
+                    <span className="truncate font-mono text-[11px] text-ink-quiet">{row.name}</span>
+                  </span>
+                  <span className="h-2 overflow-hidden rounded-full bg-bar-track">
+                    <span className="block h-full rounded-full bg-bar" style={{ width: `${Math.round((row.current / max) * 100)}%` }} />
+                  </span>
+                  <span className="flex min-w-28 items-baseline justify-end gap-2 text-[13px] tabular-nums">
+                    <b className="font-semibold">{formatNumber(row.current)}</b>
+                    <span className={cn("text-xs", change.tone)}>{change.text}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </Panel>
+  );
 }
 
 /** "0.12%", "4.5%", "12%": small rates keep their decimals so they never read as 0. */
@@ -67,11 +147,13 @@ export function ConversionView({
   periodText,
   visits,
   waiting,
+  keyEvents,
 }: {
   data: Conversion;
   periodText: string;
   visits: Visits;
   waiting: WaitingLead[];
+  keyEvents: KeyEventsBlock;
 }) {
   const leadRate = percentOf(data.leads, data.submissions);
   const winRate = percentOf(data.won, data.leads);
@@ -99,6 +181,8 @@ export function ConversionView({
           detail={`${percentText(winRate)} of leads${closed > 0 ? ` · ${formatNumber(data.lost)} lost` : ""}`}
         />
       </MetricGrid>
+
+      <KeyEventsPanel block={keyEvents} visits={visits} periodText={periodText} />
 
       <Panel title="From submission to won" description={`How far this period's submissions got · ${periodText}`}>
         <p className="mb-4 rounded-lg border border-line bg-surface-subtle px-3.5 py-2.5 text-[13px] text-ink-body">

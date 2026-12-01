@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "Settings" };
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
     <PageBody>
-      <PageHeader title="Settings" description="Team access, notification preferences, and the delivery roadmap." />
+      <PageHeader title="Settings" description="Team access, notifications, conversion key events and the delivery roadmap." />
       {children}
     </PageBody>
   );
