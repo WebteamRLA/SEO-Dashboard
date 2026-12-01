@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KeywordRow } from "@/server/google/analytics";
 import type { Task } from "@/lib/types";
-import { completeMonths, isReportableMonth, looksLikeToolQuery, monthRange, pickMovers, previousMonth, workSection } from "./assemble";
+import { completeMonths, isReportableMonth, looksLikeToolQuery, monthRange, pickMovers, previousMonth, reportMonthsInRange, wholeMonthOf, workSection } from "./assemble";
 
 describe("months", () => {
   it("gives a month's first and last day, including leap years", () => {
@@ -84,12 +84,41 @@ describe("workSection", () => {
         task("open-nov", { dueDate: "2026-11-05" }),
         task("no-due", { dueDate: "" }),
       ],
-      "2026-10",
+      monthRange("2026-10"),
+      monthRange("2026-09"),
     );
     expect(section).toMatchObject({ completed: 2, previousCompleted: 1, open: 1 });
     expect(section.completedTasks.map((t) => [t.id, t.url])).toEqual([
       ["done-oct", "https://x/1"],
       ["done-oct-early", null],
     ]);
+  });
+});
+
+describe("reportMonthsInRange", () => {
+  const months = ["2026-08", "2026-10", "2026-09", "2026-11"];
+
+  it("picks the months a period touches, newest first", () => {
+    expect(reportMonthsInRange(months, { from: "2026-09-15", to: "2026-11-30" })).toEqual({
+      overlapping: ["2026-11", "2026-10", "2026-09"],
+      fallback: undefined,
+    });
+  });
+
+  it("falls back to the last finished month when the period has no report yet", () => {
+    expect(reportMonthsInRange(months, { from: "2026-12-01", to: "2026-12-01" })).toEqual({ overlapping: [], fallback: "2026-11" });
+  });
+
+  it("falls back to the newest month for a period before every report", () => {
+    expect(reportMonthsInRange(months, { from: "2025-01-01", to: "2025-01-31" }).fallback).toBe("2026-11");
+  });
+});
+
+describe("wholeMonthOf", () => {
+  it("finds a range that is exactly one calendar month", () => {
+    expect(wholeMonthOf({ from: "2026-10-01", to: "2026-10-31" })).toBe("2026-10");
+    expect(wholeMonthOf({ from: "2026-02-01", to: "2026-02-28" })).toBe("2026-02");
+    expect(wholeMonthOf({ from: "2026-10-01", to: "2026-10-30" })).toBeNull();
+    expect(wholeMonthOf({ from: "2026-10-02", to: "2026-11-01" })).toBeNull();
   });
 });

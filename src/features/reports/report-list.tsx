@@ -1,34 +1,45 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
-import { Check, ExternalLink, FileText, Printer } from "lucide-react";
-import { PeriodLink } from "@/components/layout/period-link";
+import { Check, Download, Eye, FileText, Loader2 } from "lucide-react";
+import { PeriodLink, usePeriodHref } from "@/components/layout/period-link";
 import { Panel } from "@/components/data/panel";
 import { DataTable, type Column } from "@/components/data/data-table";
-import { MonthPicker } from "@/components/data/month-picker";
 import { SegmentedControl } from "@/components/data/segmented-control";
-import { StatusBadge } from "@/components/data/status-badge";
-import { buttonVariants } from "@/components/ui/button";
-import type { ReportListRow } from "@/lib/data/reports";
-import { formatMonth, formatNumber } from "@/lib/format";
+import { Button, buttonVariants } from "@/components/ui/button";
+import type { ReportListRow, ReportPreview } from "@/lib/data/reports";
+import { formatDate, formatMonth, formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { REPORT_STATUS_META } from "./reports-meta";
+import { useReportDownload } from "./report-download";
+import { REPORT_PAGES } from "./report-document";
 
 const count = (value: number | null) => (value === null ? "—" : formatNumber(value));
 
-/** The sections every monthly report contains (see report-view and report-sections). */
+/** What every monthly report contains (see report-document). */
 const INCLUDED = [
-  "Summary",
+  "Summary and key numbers",
   "Search performance",
-  "Website traffic",
+  "Traffic",
   "Enquiries",
-  "Leads",
+  "Leads and revenue",
   "Work completed",
   "Strategy progress",
+  "What comes next",
 ];
 
-const COLUMNS: Column<ReportListRow>[] = [
+/** The day a month's report became available: the first day of the next month. */
+function availableOn(month: string): string {
+  const [year, mon] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, mon, 1)).toISOString().slice(0, 10);
+}
+
+/** "Nov 1", or "Nov 1, 2025" outside the current year. */
+function shortDate(value: string): string {
+  const text = formatDate(value);
+  return text.endsWith(`, ${new Date().getUTCFullYear()}`) ? text.replace(/, \d{4}$/, "") : text;
+}
+
+const BASE_COLUMNS: Column<ReportListRow>[] = [
   {
     id: "report",
     header: "Report",
@@ -44,50 +55,58 @@ const COLUMNS: Column<ReportListRow>[] = [
   {
     id: "month",
     header: "Period",
+    width: "13.75rem",
     cell: (row) => (
       <PeriodLink href={`/reports/${row.month}`} className="text-[13px] text-ink-body hover:text-primary hover:underline">
         {formatMonth(row.month)}
       </PeriodLink>
     ),
-    sortValue: (row) => row.month,
   },
   {
-    id: "status",
-    header: "Status",
+    id: "created",
+    header: "Created",
+    width: "16.25rem",
+    hideBelow: "sm",
     cell: (row) => (
-      <StatusBadge tone={REPORT_STATUS_META[row.status].tone} label={row.status === "ready" ? "Final" : REPORT_STATUS_META[row.status].label} />
-    ),
-    sortValue: (row) => row.status,
-  },
-  { id: "clicks", header: "Organic clicks", align: "right", hideBelow: "xl", cell: (row) => count(row.organicClicks), sortValue: (row) => row.organicClicks },
-  { id: "sessions", header: "Sessions", align: "right", hideBelow: "xl", cell: (row) => count(row.sessions), sortValue: (row) => row.sessions },
-  {
-    id: "organic",
-    header: "Organic sessions",
-    align: "right",
-    hideBelow: "xl",
-    cell: (row) => count(row.organicSessions),
-    sortValue: (row) => row.organicSessions,
-  },
-  { id: "leads", header: "Leads", align: "right", hideBelow: "xl", cell: (row) => count(row.leads), sortValue: (row) => row.leads },
-  {
-    id: "open",
-    header: "Open",
-    srOnlyHeader: true,
-    align: "right",
-    width: "6.5rem",
-    cell: (row) => (
-      <PeriodLink
-        href={`/reports/${row.month}`}
-        aria-label={`Open ${formatMonth(row.month)} report`}
-        className={cn(buttonVariants({ variant: "outline", size: "sm" }), "text-ink-body")}
-      >
-        <ExternalLink aria-hidden />
-        Open
-      </PeriodLink>
+      <span className="text-[13px] text-ink-quiet">
+        {row.finalizedAt ? `Finalised ${shortDate(row.finalizedAt)}` : `Created ${shortDate(availableOn(row.month))}`}
+      </span>
     ),
   },
 ];
+
+function DownloadButton({
+  href,
+  name,
+  downloading,
+  onDownload,
+  size = "sm",
+  className,
+}: {
+  /** The report page to print. */
+  href: string;
+  /** For screen readers: "the October 2026 report". */
+  name: string;
+  downloading: string | null;
+  onDownload: (href: string) => void;
+  size?: "sm" | "lg";
+  className?: string;
+}) {
+  const busy = downloading === href;
+  return (
+    <Button
+      variant={size === "lg" ? "default" : "outline"}
+      size={size}
+      className={cn(size === "lg" ? "font-semibold" : "text-ink-body", className)}
+      onClick={() => onDownload(href)}
+      disabled={downloading !== null}
+      aria-label={`Download ${name} as a PDF`}
+    >
+      {busy ? <Loader2 aria-hidden className="animate-spin" /> : <Download aria-hidden />}
+      {busy ? "Preparing…" : size === "lg" ? "Download PDF" : "Download"}
+    </Button>
+  );
+}
 
 function PreviewTile({ label, value }: { label: string; value: number | null }) {
   return (
@@ -109,15 +128,39 @@ function SkeletonLines({ title, widths }: { title: string; widths: string[] }) {
   );
 }
 
-export function ReportList({ rows }: { rows: ReportListRow[] }) {
+export interface ReportForPeriod {
+  /** "Monthly report" for exactly one whole month, else "SEO report". */
+  kind: string;
+  /** "October 2026" or "Nov 2 – Dec 1, 2026". */
+  title: string;
+  /** The topbar period in words: "Last month · Oct 1 – 31, 2026". */
+  period: string;
+  preview: ReportPreview;
+}
+
+export function ReportList({ rows, report }: { rows: ReportListRow[]; report: ReportForPeriod }) {
   const sorted = [...rows].sort((a, b) => b.month.localeCompare(a.month));
-  const [month, setMonth] = useState(sorted[0]?.month ?? "");
-  const selected = sorted.find((row) => row.month === month);
+  const withPeriod = usePeriodHref();
+  // The report for the topbar period; the period travels in the address.
+  const reportHref = withPeriod("/reports/preview");
+  const { download, downloading } = useReportDownload();
+  const columns: Column<ReportListRow>[] = [
+    ...BASE_COLUMNS,
+    {
+      id: "download",
+      header: "Download",
+      srOnlyHeader: true,
+      align: "right",
+      width: "8.75rem",
+      cell: (row) => (
+        <DownloadButton href={`/reports/${row.month}`} name={`the ${formatMonth(row.month)} report`} downloading={downloading} onDownload={download} />
+      ),
+    },
+  ];
 
   return (
     <div className="flex flex-col gap-6">
-      {selected ? (
-        <Panel
+      <Panel
           id="create-report"
           title="Create a report"
           description="A PDF summary of results and work, ready to share with leadership"
@@ -126,18 +169,17 @@ export function ReportList({ rows }: { rows: ReportListRow[] }) {
           <div className="flex min-w-0 flex-col gap-5">
             <div className="flex flex-col gap-1.5">
               <span className="text-[13px] font-medium text-ink-body">Report type</span>
-              <SegmentedControl label="Report type" options={[{ value: "monthly", label: "Monthly" }]} value="monthly" className="self-start" />
+              <SegmentedControl
+                label="Report type"
+                options={[{ value: "kind", label: report.kind === "Monthly report" ? "Monthly" : "Custom period" }]}
+                value="kind"
+                className="self-start"
+              />
             </div>
             <div className="flex flex-col gap-1.5">
-              <span id="report-period-label" className="text-[13px] font-medium text-ink-body">
-                Period
-              </span>
-              <MonthPicker
-                value={month}
-                available={sorted.map((row) => row.month)}
-                onChange={setMonth}
-                labelledBy="report-period-label"
-              />
+              <span className="text-[13px] font-medium text-ink-body">Report for</span>
+              <span className="text-[15px] font-semibold text-ink">{report.title}</span>
+              <span className="text-xs text-ink-quiet">{report.period} · change it with the date filter at the top right.</span>
             </div>
             <div className="flex flex-col gap-2">
               <span className="text-[13px] font-medium text-ink-body">Included in the report</span>
@@ -151,15 +193,15 @@ export function ReportList({ rows }: { rows: ReportListRow[] }) {
               </ul>
             </div>
             <div className="flex flex-wrap items-center gap-3">
-              <PeriodLink href={`/reports/${selected.month}`} className={cn(buttonVariants({ size: "lg" }), "px-4 font-semibold")}>
-                <FileText aria-hidden />
-                Open report
+              <DownloadButton href={reportHref} name={`the report for ${report.title}`} downloading={downloading} onDownload={download} size="lg" className="px-4" />
+              <PeriodLink
+                href="/reports/preview"
+                className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-3.5 font-medium text-ink-body")}
+              >
+                <Eye aria-hidden />
+                Preview full report
               </PeriodLink>
-              <PeriodLink href={`/reports/${selected.month}`} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "px-3.5 text-ink-body")}>
-                <Printer aria-hidden />
-                Print / Save as PDF
-              </PeriodLink>
-              <span className="text-xs text-ink-quiet">PDF · from the report page</span>
+              <span className="text-xs text-ink-quiet">PDF · about {REPORT_PAGES} pages</span>
             </div>
           </div>
 
@@ -167,39 +209,37 @@ export function ReportList({ rows }: { rows: ReportListRow[] }) {
             <span className="text-xs font-semibold uppercase tracking-[0.04em] text-ink-quiet">Preview</span>
             <div
               role="img"
-              aria-label={`Preview of the ${formatMonth(selected.month)} monthly report`}
+              aria-label={`Preview of the report for ${report.title}`}
               className="flex flex-col gap-3.5 rounded-lg border border-input bg-card p-6 shadow-[0_8px_24px_#1118270F]"
             >
               <Image src="/rla-logo.svg" alt="" width={120} height={24} className="h-auto w-[120px]" />
               <div className="flex flex-col gap-0.5">
-                <span className="text-[17px] font-bold text-ink">Monthly report</span>
-                <span className="text-[11px] text-ink-quiet">{formatMonth(selected.month)} · SEO report</span>
+                <span className="text-[17px] font-bold text-ink">{report.kind}</span>
+                <span className="text-[11px] text-ink-quiet">{report.title} · SEO report</span>
               </div>
               <div className="grid grid-cols-3 gap-2">
-                <PreviewTile label="Organic clicks" value={selected.organicClicks} />
-                <PreviewTile label="Sessions" value={selected.sessions} />
-                <PreviewTile label="Leads" value={selected.leads} />
+                <PreviewTile label="Organic clicks" value={report.preview.organicClicks} />
+                <PreviewTile label="Sessions" value={report.preview.sessions} />
+                <PreviewTile label="Leads" value={report.preview.leads} />
               </div>
               <SkeletonLines title="Search performance" widths={["92%", "78%", "85%"]} />
               <SkeletonLines title="Work completed" widths={["70%", "60%"]} />
             </div>
           </div>
         </Panel>
-      ) : null}
 
       <Panel
         id="reports"
         title="Recent reports"
-        description="Reports created before, ready to open again"
+        actions={<span className="text-[13px] text-ink-quiet">Reports created before, ready to download again</span>}
         flush
       >
         <DataTable
           bare
           caption="Recent reports"
-          columns={COLUMNS}
-          rows={rows}
+          columns={columns}
+          rows={sorted}
           getRowId={(row) => row.month}
-          defaultSort={{ columnId: "month", direction: "desc" }}
           pageSize={12}
         />
       </Panel>

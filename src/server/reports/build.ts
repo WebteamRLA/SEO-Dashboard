@@ -2,6 +2,7 @@ import "server-only";
 import { getLeads } from "@/lib/data/leads";
 import { getStrategies } from "@/lib/data/strategy";
 import { getWorkTrackerData } from "@/lib/data/work";
+import { periodLabel, previousRange as previousOf, rangeDays, type DateRange, type Period } from "@/lib/date-range";
 import type { MonthKey } from "@/lib/types";
 import {
   fetchBehavior,
@@ -44,11 +45,17 @@ async function section<T>(name: string, load: () => Promise<T>): Promise<ReportS
  * Every live figure for one complete month, compared with the month before.
  * Google calls go through the shared 10-minute cache, so reopening a report is cheap.
  */
-export async function buildMonthlyReport(month: MonthKey): Promise<MonthlyReportData> {
-  const range = monthRange(month);
-  const previousRange = monthRange(previousMonth(month));
-  const days = Number(range.to.slice(8, 10));
-  const window: ReportWindow = { current: range, previous: previousRange, days };
+export function buildMonthlyReport(month: MonthKey): Promise<MonthlyReportData> {
+  return buildReport(month, monthRange(month), monthRange(previousMonth(month)));
+}
+
+/** The same report over any period, e.g. "Last 30 days", compared with the same number of days before it. */
+export function buildPeriodReport(period: Period): Promise<MonthlyReportData> {
+  return buildReport(period.range.to.slice(0, 7), period.range, previousOf(period.range), periodLabel(period));
+}
+
+async function buildReport(month: MonthKey, range: DateRange, previousRange: DateRange, label?: string): Promise<MonthlyReportData> {
+  const window: ReportWindow = { current: range, previous: previousRange, days: rangeDays(range) };
 
   const [search, traffic, conversions, leads, work, strategy] = await Promise.all([
     section("Search Console", async () => {
@@ -73,8 +80,8 @@ export async function buildMonthlyReport(month: MonthKey): Promise<MonthlyReport
         topPages: behavior.enquiryPages.slice(0, TOP),
       };
     }),
-    section("leads", async () => leadSection(await getLeads(), month)),
-    section("Teamwork", async () => workSection((await getWorkTrackerData()).tasks, month)),
+    section("leads", async () => leadSection(await getLeads(), range, previousRange)),
+    section("Teamwork", async () => workSection((await getWorkTrackerData()).tasks, range, previousRange)),
     section("strategies", async () => {
       const strategies = await getStrategies();
       if (strategies.length === 0) throw new Error("No strategies imported yet.");
@@ -82,5 +89,17 @@ export async function buildMonthlyReport(month: MonthKey): Promise<MonthlyReport
     }),
   ]);
 
-  return { month, range, previousRange, generatedAt: new Date().toISOString(), search, traffic, conversions, leads, work, strategy };
+  return {
+    month,
+    ...(label ? { periodLabel: label } : {}),
+    range,
+    previousRange,
+    generatedAt: new Date().toISOString(),
+    search,
+    traffic,
+    conversions,
+    leads,
+    work,
+    strategy,
+  };
 }

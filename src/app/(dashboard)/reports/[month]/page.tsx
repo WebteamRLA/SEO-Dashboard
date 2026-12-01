@@ -16,12 +16,11 @@ export default async function MonthlyReportPage({ params }: { params: Promise<{ 
   const { month } = await params;
   if (!isReportableMonth(month, await getToday())) notFound();
   const view = await getMonthlyReport(month);
-  const label = formatMonth(month);
 
   return (
     <PageBody>
-      <PageHeader title={`${label} report`} description="Right Left Agency · SEO and website performance, compared with the month before" />
-      <ReportView view={view} monthLabel={label} />
+      <PageHeader title={`${formatMonth(month)} report`} description="Right Left Agency · SEO and website performance, compared with the month before" />
+      <ReportView view={view} />
     </PageBody>
   );
 }

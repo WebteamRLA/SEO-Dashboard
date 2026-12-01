@@ -4,15 +4,13 @@ import type { MonthKey, ReportStatus, Role } from "@/lib/types";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { searchTrend, trafficTrend } from "@/server/google/analytics";
-import { fetchSearchBreakdown, fetchTrafficBreakdown } from "@/server/google/client";
-import { completeMonths, monthRange, type MonthlyReportData } from "@/server/reports/assemble";
-import { buildMonthlyReport } from "@/server/reports/build";
+import { fetchSearchBreakdown, fetchSearchTotals, fetchTrafficBreakdown, fetchTrafficTotals } from "@/server/google/client";
+import { isWithin, previousRange, rangeDays, type Period } from "@/lib/date-range";
+import { completeMonths, monthRange, REPORT_LIST_MONTHS, type MonthlyReportData } from "@/server/reports/assemble";
+import { buildMonthlyReport, buildPeriodReport } from "@/server/reports/build";
 import { getLeads } from "./leads";
 
 export type { MonthlyReportData } from "@/server/reports/assemble";
-
-/** Months listed on the Reports page. */
-const LIST_MONTHS = 12;
 
 /** Admins and managers write notes and finalise; members read. */
 export function canEditReports(role: Role): boolean {
@@ -64,6 +62,38 @@ export async function getMonthlyReport(month: MonthKey): Promise<MonthlyReportVi
   };
 }
 
+/**
+ * A report over any period from the topbar (e.g. "Last 30 days"): always live
+ * figures. Notes and finalising belong to monthly reports, so there are none.
+ */
+export async function getPeriodReport(period: Period): Promise<MonthlyReportView> {
+  await requireSessionUser();
+  const data = await buildPeriodReport(period);
+  return { month: data.month, status: "draft", notes: notesOf(null), data, finalizedAt: null, canEdit: false };
+}
+
+export interface ReportPreview {
+  organicClicks: number | null;
+  sessions: number | null;
+  leads: number | null;
+}
+
+/** The three headline figures shown in the "Create a report" preview card. */
+export async function getReportPreview(period: Period): Promise<ReportPreview> {
+  await requireSessionUser();
+  const window = { current: period.range, previous: previousRange(period.range), days: rangeDays(period.range) };
+  const [search, traffic, leads] = await Promise.all([
+    fetchSearchTotals(window).catch(() => null),
+    fetchTrafficTotals(window).catch(() => null),
+    getLeads().catch(() => null),
+  ]);
+  return {
+    organicClicks: search ? search.current.clicks : null,
+    sessions: traffic ? traffic.current.sessions : null,
+    leads: leads ? computeLeadMetrics(leads.filter((lead) => isWithin(lead.submittedAt, period.range))).genuine : null,
+  };
+}
+
 export interface ReportListRow {
   month: MonthKey;
   status: ReportStatus;
@@ -71,6 +101,8 @@ export interface ReportListRow {
   sessions: number | null;
   organicSessions: number | null;
   leads: number | null;
+  /** When the report was finalised; null while it is a draft. */
+  finalizedAt: string | null;
 }
 
 /**
@@ -80,7 +112,7 @@ export interface ReportListRow {
  */
 export async function getReportList(today: string): Promise<ReportListRow[]> {
   await requireSessionUser();
-  const months = completeMonths(today, LIST_MONTHS);
+  const months = completeMonths(today, REPORT_LIST_MONTHS);
   const span = { from: monthRange(months[months.length - 1]!).from, to: monthRange(months[0]!).to };
   // The span's own "previous period" is not shown; one day keeps that extra query small.
   const window = { current: span, previous: { from: span.from, to: span.from }, days: 366 };
@@ -113,6 +145,7 @@ export async function getReportList(today: string): Promise<ReportListRow[]> {
         sessions: snapshot.traffic.status === "ok" ? snapshot.traffic.data.totals.current.sessions : null,
         organicSessions: snapshot.traffic.status === "ok" ? snapshot.traffic.data.totals.current.organicSessions : null,
         leads: snapshot.leads.status === "ok" ? snapshot.leads.data.current.genuine : null,
+        finalizedAt: row?.finalizedAt?.toISOString() ?? null,
       };
     }
     const s = byMonth(search, month);
@@ -125,6 +158,7 @@ export async function getReportList(today: string): Promise<ReportListRow[]> {
       sessions: t ? t.sessions : null,
       organicSessions: t ? t.organicSessions : null,
       leads: leads ? computeLeadMetrics(leadsInMonth(leads, month)).genuine : null,
+      finalizedAt: null,
     };
   });
 }

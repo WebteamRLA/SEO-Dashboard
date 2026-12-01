@@ -1,6 +1,6 @@
-import { computeLeadMetrics, countLeadsBySource, leadsInMonth } from "@/lib/domain/leads";
+import { computeLeadMetrics, countLeadsBySource } from "@/lib/domain/leads";
 import { goalAchievement, summarizeStrategies } from "@/lib/domain/strategy";
-import type { DateRange } from "@/lib/date-range";
+import { isWithin, type DateRange } from "@/lib/date-range";
 import type {
   ISODate,
   Lead,
@@ -83,7 +83,13 @@ export interface StrategySection {
 }
 
 export interface MonthlyReportData {
+  /** The calendar month, or for a report over any other period the month it ends in. */
   month: MonthKey;
+  /**
+   * Set only on a report over a period other than one whole month, e.g. "Last 30 days".
+   * Monthly reports (and their stored snapshots) have none.
+   */
+  periodLabel?: string;
   range: DateRange;
   previousRange: DateRange;
   generatedAt: string;
@@ -115,6 +121,9 @@ export function previousMonth(month: MonthKey): MonthKey {
   return mon === 1 ? `${year - 1}-12` : `${year}-${pad(mon - 1)}`;
 }
 
+/** How many months the Reports page lists and offers in its month filter. */
+export const REPORT_LIST_MONTHS = 12;
+
 /** The `count` most recent complete months before `today`'s month, newest first. */
 export function completeMonths(today: ISODate, count: number): MonthKey[] {
   const months: MonthKey[] = [];
@@ -124,6 +133,33 @@ export function completeMonths(today: ISODate, count: number): MonthKey[] {
     month = previousMonth(month);
   }
   return months;
+}
+
+/**
+ * Which reports a reporting period points at: the months among `months` that
+ * overlap it, newest first. When none does (say "This month" while the month is
+ * still running), `fallback` is the newest month that ended before the period
+ * does, or else the newest month there is.
+ */
+export function reportMonthsInRange(
+  months: readonly MonthKey[],
+  range: DateRange,
+): { overlapping: MonthKey[]; fallback: MonthKey | undefined } {
+  const newestFirst = [...months].sort().reverse();
+  const overlapping = newestFirst.filter((month) => {
+    const span = monthRange(month);
+    return span.from <= range.to && span.to >= range.from;
+  });
+  const fallback = overlapping.length ? undefined : (newestFirst.find((month) => monthRange(month).to <= range.to) ?? newestFirst[0]);
+  return { overlapping, fallback };
+}
+
+/** The month a range covers exactly (Oct 1 – Oct 31), or null for any other range. */
+export function wholeMonthOf(range: DateRange): MonthKey | null {
+  const month = range.from.slice(0, 7);
+  if (!isMonthKey(month)) return null;
+  const span = monthRange(month);
+  return span.from === range.from && span.to === range.to ? month : null;
 }
 
 /** Reports cover complete months only: a month still in progress would compare a part-month with a whole one. */
@@ -166,12 +202,12 @@ export function pickMovers(keywords: readonly KeywordRow[], limit = 5): { improv
 
 // ---------------------------------------------------------------- Leads
 
-export function leadSection(leads: readonly Lead[], month: MonthKey): LeadSection {
-  // Same month rule as the Leads pages: submission time in the reporting time zone.
-  const current = leadsInMonth(leads, month);
+export function leadSection(leads: readonly Lead[], range: DateRange, previousRange: DateRange): LeadSection {
+  // Same day rule as the Leads pages: submission time on the reporting time zone's calendar.
+  const current = leads.filter((lead) => isWithin(lead.submittedAt, range));
   return {
     current: computeLeadMetrics(current),
-    previous: computeLeadMetrics(leadsInMonth(leads, previousMonth(month))),
+    previous: computeLeadMetrics(leads.filter((lead) => isWithin(lead.submittedAt, previousRange))),
     bySource: countLeadsBySource(current),
   };
 }
@@ -180,16 +216,14 @@ export function leadSection(leads: readonly Lead[], month: MonthKey): LeadSectio
 
 const within = (date: string | null, range: DateRange) => date !== null && date >= range.from && date <= range.to;
 
-export function workSection(tasks: readonly Task[], month: MonthKey, limit = 15): WorkSection {
-  const range = monthRange(month);
-  const previous = monthRange(previousMonth(month));
+export function workSection(tasks: readonly Task[], range: DateRange, previous: DateRange, limit = 15): WorkSection {
   const completed = tasks
     .filter((task) => task.status === "completed" && within(task.completedDate, range))
     .sort((a, b) => (b.completedDate ?? "").localeCompare(a.completedDate ?? ""));
   return {
     completed: completed.length,
     previousCompleted: tasks.filter((task) => task.status === "completed" && within(task.completedDate, previous)).length,
-    // Approximation from today's state: tasks due by the month's end that are not done yet.
+    // Approximation from today's state: tasks due by the period's end that are not done yet.
     open: tasks.filter((task) => task.status !== "completed" && task.dueDate !== "" && task.dueDate <= range.to).length,
     completedTasks: completed.slice(0, limit).map((task) => ({
       id: task.id,

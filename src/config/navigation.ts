@@ -152,7 +152,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Reports",
     icon: FileText,
     section: "reports",
-    items: [{ label: "Monthly Reports", href: "/reports" }],
+    items: [{ label: "Monthly Reports", href: "/reports", periodScoped: true }],
   },
   {
     id: "settings",

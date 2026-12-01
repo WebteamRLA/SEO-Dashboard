@@ -106,6 +106,16 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      {
+        // Reports › Download prints a report from a hidden frame on the dashboard's own
+        // page. Reports may be framed by this site only; other sites still cannot.
+        // Listed after the rule above, so these values replace DENY / 'none' here.
+        source: "/reports/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
     ];
   },
   async redirects() {
