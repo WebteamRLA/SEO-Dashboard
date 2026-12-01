@@ -26,8 +26,9 @@ const DRAG_TYPE = "application/x-rla-lead";
 
 /**
  * The Leads board: the same columns as the Teamwork Pipeline board, filled
- * with website submissions tagged as leads. Drag a card to another column, or
- * use its "Move to" menu. Like the list, it follows the topbar date range.
+ * with website leads and the deals added in Teamwork. Drag a card to another
+ * column, or use its "Move to" menu. Like Teamwork's board it shows every open
+ * deal whatever its date; the tiles above follow the topbar date range.
  */
 export function LeadPipeline({ range, periodText }: { range: DateRange; periodText: string }) {
   const { leads, error, moveLead, deleteLead, addToTeamwork } = useLeads();
@@ -35,8 +36,8 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
   const [source, setSource] = useState(ALL);
 
   const visible = useMemo(
-    () => filterLeads(leads, { search, source, range, stage: ALL }),
-    [leads, search, source, range],
+    () => filterLeads(leads, { search, source, range: null, stage: ALL }),
+    [leads, search, source],
   );
   const byColumn = useMemo(() => {
     const groups = new Map<string, Lead[]>(LEAD_COLUMNS.map((column) => [column.id, []]));
@@ -55,7 +56,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
       <Panel
         id="all-leads"
         title="All leads"
-        description={`Website submissions tagged as leads, sent in this period (${periodText}). Each has a card on the Teamwork Pipeline board, kept in step both ways: drag a card here or there.`}
+        description="Every open deal, as on the Teamwork Pipeline board: website leads and deals added in Teamwork. Moves sync both ways."
         actions={
           <>
             <Button variant="outline" size="sm" asChild>
@@ -246,7 +247,7 @@ function LeadCard({
           columnId={lead.submission?.columnId ?? DEFAULT_LEAD_COLUMN.id}
           teamworkUrl={lead.submission?.teamworkUrl ?? null}
           onMove={onMove}
-          onDelete={onDelete}
+          onDelete={lead.origin === "teamwork" ? undefined : onDelete}
           onAddToTeamwork={onAddToTeamwork}
         />
       </div>

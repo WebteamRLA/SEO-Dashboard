@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { DEFAULT_LEAD_COLUMN, isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
+import { teamworkCardIdOf } from "@/lib/domain/teamwork-lead-card";
 import { submissionToLead } from "@/lib/domain/submission-lead";
 import { findSubmission } from "@/lib/data/submissions";
 import { requireSessionUser } from "@/server/auth/session";
@@ -120,6 +121,19 @@ export async function moveLead(id: unknown, columnId: unknown): Promise<LeadTagR
   if (!validId(id)) return { ok: false, error: "That lead could not be found." };
   if (!isLeadColumnId(columnId)) return { ok: false, error: "That column does not exist." };
   const column = leadColumn(columnId);
+
+  // A deal made by hand in Teamwork: its card is the only record, so move just the card.
+  const cardId = teamworkCardIdOf(id);
+  if (cardId !== null) {
+    try {
+      await moveLeadCard(cardId, columnId);
+    } catch (error) {
+      console.error("Moving a Teamwork card failed:", describeError(error));
+      return { ok: false, error: `Teamwork did not move the card, so it stayed put. ${teamworkReason(error)}` };
+    }
+    revalidatePath("/", "layout");
+    return { ok: true };
+  }
 
   const db = createDb();
   try {

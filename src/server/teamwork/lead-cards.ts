@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { createSwrCache } from "@/server/cache/swr";
 import { createDb, releaseDb } from "@/server/db/client";
 import { leadColumn } from "@/lib/domain/lead-columns";
@@ -9,6 +10,8 @@ import {
   SOURCE_TAG,
   stageIdForColumn,
   TEAMWORK_BACKLOG_STAGE,
+  teamworkCardToLead,
+  type TeamworkCard,
   type TeamworkStage,
 } from "@/lib/domain/teamwork-lead-card";
 import type { Lead } from "@/lib/types";
@@ -34,6 +37,14 @@ interface BoardTask {
   id: number;
   stageId: number;
   status: string;
+  name: string;
+  description: string | null;
+  tagNames: string[];
+  owners: string[];
+  createdAt: string | null;
+  startDate: string | null;
+  dueDate: string | null;
+  updatedAt: string | null;
 }
 
 interface BoardSnapshot {
@@ -53,8 +64,24 @@ const setupCache = createSwrCache<BoardSetup>({ freshMs: 10 * 60_000, staleMs: 6
 const boardCache = createSwrCache<BoardSnapshot>({ freshMs: 10_000, staleMs: 10 * 60_000, failureMs: 30_000 });
 
 interface TasksResponse {
-  tasks: { id: number; status: string; workflowStages?: { workflowId: number; stageId: number }[] | null }[];
-  included?: { workflows?: Record<string, { id: number }> };
+  tasks: {
+    id: number;
+    status: string;
+    name?: string;
+    description?: string | null;
+    tagIds?: number[] | null;
+    assigneeUserIds?: number[] | null;
+    createdAt?: string | null;
+    startDate?: string | null;
+    dueDate?: string | null;
+    updatedAt?: string | null;
+    workflowStages?: { workflowId: number; stageId: number }[] | null;
+  }[];
+  included?: {
+    workflows?: Record<string, { id: number }>;
+    tags?: Record<string, { id: number; name: string }>;
+    users?: Record<string, { id: number; firstName?: string; lastName?: string }>;
+  };
 }
 
 async function loadSetup(config: TeamworkConfig): Promise<BoardSetup> {
@@ -93,12 +120,28 @@ async function loadBoard(config: TeamworkConfig): Promise<BoardSnapshot> {
   const response = await teamworkRequest<TasksResponse>(
     config,
     "GET",
-    `/projects/api/v3/projects/${config.pipelineProjectId}/tasks.json?includeCompletedTasks=true&include=workflows&pageSize=500`,
+    `/projects/api/v3/projects/${config.pipelineProjectId}/tasks.json?includeCompletedTasks=true&include=workflows,tags,users&pageSize=500`,
+  );
+  const tagName = new Map(Object.values(response.included?.tags ?? {}).map((tag) => [tag.id, tag.name]));
+  const userName = new Map(
+    Object.values(response.included?.users ?? {}).map((user) => [user.id, [user.firstName, user.lastName].filter(Boolean).join(" ")]),
   );
   const tasks = new Map<number, BoardTask>();
   for (const task of response.tasks) {
     const placement = task.workflowStages?.find((entry) => entry.workflowId === workflowId) ?? task.workflowStages?.[0];
-    tasks.set(task.id, { id: task.id, status: task.status, stageId: placement?.stageId ?? TEAMWORK_BACKLOG_STAGE });
+    tasks.set(task.id, {
+      id: task.id,
+      status: task.status,
+      stageId: placement?.stageId ?? TEAMWORK_BACKLOG_STAGE,
+      name: task.name ?? "",
+      description: task.description ?? null,
+      tagNames: (task.tagIds ?? []).flatMap((id) => (tagName.has(id) ? [tagName.get(id)!] : [])),
+      owners: (task.assigneeUserIds ?? []).flatMap((id) => (userName.get(id) ? [userName.get(id)!] : [])),
+      createdAt: task.createdAt ?? null,
+      startDate: task.startDate ?? null,
+      dueDate: task.dueDate ?? null,
+      updatedAt: task.updatedAt ?? null,
+    });
   }
   return { tasks, stages, loadedAt: Date.now() };
 }
@@ -136,6 +179,14 @@ export async function createLeadCard(lead: Lead): Promise<number> {
   return id;
 }
 
+/**
+ * Cards moved from the dashboard, by card id. The board is read at most every
+ * 10 seconds, so a read from just before a move would put the card back; for
+ * cards made in Teamwork (which the database does not hold) this keeps the
+ * new column until Teamwork has been read after the move.
+ */
+const recentMoves = new Map<number, { columnId: string; at: number }>();
+
 /** Moves the card to the column of the same name in Teamwork. */
 export async function moveLeadCard(taskId: number, columnId: string): Promise<void> {
   const config = getTeamworkConfig();
@@ -162,6 +213,7 @@ export async function moveLeadCard(taskId: number, columnId: string): Promise<vo
       taskIds: [taskId],
     });
   }
+  recentMoves.set(taskId, { columnId, at: Date.now() });
 }
 
 /** Deletes the card. Teamwork keeps deleted tasks in its trash for a while. A card already gone counts as deleted. */
@@ -269,8 +321,64 @@ export async function leadsVersion(): Promise<string> {
       _count: { _all: true },
       _max: { updatedAt: true },
     });
-    return `${result._count._all}:${result._max.updatedAt?.getTime() ?? 0}`;
+    // Teamwork down or unset: the website leads alone still say when to reload.
+    const cards = await teamworkCardsVersion().catch(() => "none");
+    return `${result._count._all}:${result._max.updatedAt?.getTime() ?? 0}:${cards}`;
   } finally {
     await releaseDb(db);
   }
+}
+
+/** Open cards on the board that are not a website lead's card: deals the team added in Teamwork by hand. */
+async function handMadeCards(board: BoardSnapshot): Promise<BoardTask[]> {
+  const db = createDb();
+  let linked: Set<number>;
+  try {
+    const rows = await db.formSubmission.findMany({ where: { teamworkTaskId: { not: null } }, select: { teamworkTaskId: true } });
+    linked = new Set(rows.map((row) => row.teamworkTaskId!));
+  } finally {
+    await releaseDb(db);
+  }
+  return [...board.tasks.values()].filter((task) => task.status !== "completed" && !linked.has(task.id));
+}
+
+/**
+ * The deals made by hand on the Teamwork Pipeline board, as leads: shown on the
+ * Leads list and board (and counted on Overview) next to the website leads, and
+ * moved both ways like them. Read live from Teamwork; nothing is stored.
+ */
+export async function teamworkCardLeads(): Promise<Lead[]> {
+  const config = getTeamworkConfig();
+  const board = await boardCache(config.pipelineProjectId, () => loadBoard(config));
+  const cards = await handMadeCards(board);
+  return cards.flatMap((task) => {
+    let columnId = columnIdForStage(task.stageId, board.stages);
+    const moved = recentMoves.get(task.id);
+    if (moved && board.loadedAt < moved.at + MOVE_GRACE_MS) columnId = moved.columnId;
+    else if (moved) recentMoves.delete(task.id);
+    if (!columnId) return [];
+    const card: TeamworkCard = {
+      id: task.id,
+      name: task.name,
+      description: task.description,
+      tagNames: task.tagNames,
+      owners: task.owners,
+      createdAt: task.createdAt,
+      startDate: task.startDate,
+      dueDate: task.dueDate,
+      columnId,
+    };
+    return [teamworkCardToLead(card, teamworkCardUrl(task.id))];
+  });
+}
+
+/** A fingerprint of the hand-made cards: changes when one is added, moved, renamed or closed in Teamwork. */
+async function teamworkCardsVersion(): Promise<string> {
+  const config = getTeamworkConfig();
+  const board = await boardCache(config.pipelineProjectId, () => loadBoard(config));
+  const hash = createHash("sha256");
+  for (const task of [...board.tasks.values()].sort((a, b) => a.id - b.id)) {
+    hash.update(`${task.id}:${task.stageId}:${task.status}:${task.updatedAt ?? ""}|`);
+  }
+  return hash.digest("hex").slice(0, 16);
 }

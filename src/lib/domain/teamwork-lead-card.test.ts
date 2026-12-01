@@ -6,7 +6,10 @@ import {
   leadCardDescription,
   leadCardTitle,
   SOURCE_TAG,
+  sourceForTags,
   stageIdForColumn,
+  teamworkCardIdOf,
+  teamworkCardToLead,
   type TeamworkStage,
 } from "./teamwork-lead-card";
 
@@ -82,5 +85,51 @@ describe("the Teamwork card", () => {
       "Notes: We need a new site.",
     ]);
     expect(text).toContain("Form answers:\nName: Ada Example");
+  });
+});
+
+describe("teamworkCardToLead", () => {
+  const card = {
+    id: 4321,
+    name: "Custom Signs",
+    description: "<p>Source: Referral</p><p>Contact Name: Jo Smith</p><p>Contact Email: jo@customsigns.com</p><p>Website: customsigns.com</p><p>Notes: Wants a quote</p>",
+    tagNames: ["Referral"],
+    owners: ["Courtney Wasserburger"],
+    createdAt: "2026-10-05T10:00:00Z",
+    startDate: "2026-10-05",
+    dueDate: "2027-01-04",
+    columnId: "first-contact",
+  };
+
+  it("makes a lead from a card made by hand, with its tag as the source", () => {
+    const lead = teamworkCardToLead(card, "https://x.teamwork.com/app/tasks/4321");
+    expect(lead).toMatchObject({
+      id: "tw-4321",
+      origin: "teamwork",
+      name: "Custom Signs",
+      email: "jo@customsigns.com",
+      message: "Wants a quote",
+      submittedAt: "2026-10-05T10:00:00Z",
+      stage: "contacted",
+      attribution: { source: "Referral", heardFrom: "Referral" },
+      submission: { columnId: "first-contact", teamworkTaskId: 4321, teamworkUrl: "https://x.teamwork.com/app/tasks/4321" },
+    });
+    expect(lead.submission?.fields.map((field) => field.label)).toContain("Owner");
+  });
+
+  it("reads an email written as a link", () => {
+    const lead = teamworkCardToLead({ ...card, description: "Contact Email: [j.beaz@traceair.net](mailto:j.beaz@traceair.net)" }, null);
+    expect(lead.email).toBe("j.beaz@traceair.net");
+  });
+
+  it("reads hand-made tags and copes with no tag", () => {
+    expect(sourceForTags(["Client Referral/Upsell"]).source).toBe("Referral");
+    expect(sourceForTags(["Organic (AI)"]).source).toBe("AI Search");
+    expect(sourceForTags([])).toEqual({ source: "Unknown", tag: null });
+  });
+
+  it("finds the card id in a dashboard lead id", () => {
+    expect(teamworkCardIdOf("tw-4321")).toBe(4321);
+    expect(teamworkCardIdOf("d3084a1d-c3b4")).toBeNull();
   });
 });

@@ -58,7 +58,7 @@ export const LEAD_INCLUDE = {
   events: { orderBy: { createdAt: "desc" } },
 } as const;
 
-const ORIGINS: readonly LeadOrigin[] = ["sheet", "website-form", "manual"];
+const ORIGINS: readonly LeadOrigin[] = ["sheet", "website-form", "manual", "teamwork"];
 
 function oneOf<T extends string>(value: string, allowed: readonly T[], fallback: T): T {
   return (allowed as readonly string[]).includes(value) ? (value as T) : fallback;

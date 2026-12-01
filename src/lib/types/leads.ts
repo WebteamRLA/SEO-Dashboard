@@ -57,7 +57,7 @@ export interface LeadActivity {
 }
 
 /** Where a lead record came from. */
-export type LeadOrigin = "sheet" | "website-form" | "manual";
+export type LeadOrigin = "sheet" | "website-form" | "manual" | "teamwork";
 
 export interface LeadAttribution {
   source: LeadSource;

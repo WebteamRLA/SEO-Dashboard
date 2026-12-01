@@ -139,7 +139,7 @@ export function OverviewView({
             tone="green"
             label="Leads"
             value={formatNumber(stats.metrics.genuine)}
-            detail="Tagged leads"
+            detail="Website and Teamwork"
           />
           <MetricCard
             tone="green"

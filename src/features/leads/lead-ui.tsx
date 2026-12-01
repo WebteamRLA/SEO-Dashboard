@@ -233,7 +233,8 @@ export function LeadCardMenu({
   /** The lead's Teamwork card. Null when it has none yet. */
   teamworkUrl: string | null;
   onMove: (columnId: string) => void;
-  onDelete: () => void;
+  /** Left out for deals made in Teamwork: deleting one there is for Teamwork itself. */
+  onDelete?: () => void;
   onAddToTeamwork: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -280,21 +281,27 @@ export function LeadCardMenu({
               Add to Teamwork
             </DropdownMenuItem>
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
-            <Trash2 aria-hidden />
-            Delete lead
-          </DropdownMenuItem>
+          {onDelete ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
+                <Trash2 aria-hidden />
+                Delete lead
+              </DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Delete ${leadName} from Leads?`}
-        description="The lead leaves the board and the Leads list, and its card is deleted from the Teamwork Pipeline board (Teamwork keeps it in its trash). The form submission stays on the Submissions page, where it can be tagged as a lead again."
-        confirmLabel="Delete lead"
-        onConfirm={onDelete}
-      />
+      {onDelete ? (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={`Delete ${leadName} from Leads?`}
+          description="The lead leaves the board and the Leads list, and its card is deleted from the Teamwork Pipeline board (Teamwork keeps it in its trash). The form submission stays on the Submissions page, where it can be tagged as a lead again."
+          confirmLabel="Delete lead"
+          onConfirm={onDelete}
+        />
+      ) : null}
     </>
   );
 }
