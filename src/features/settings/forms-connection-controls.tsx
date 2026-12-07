@@ -1,0 +1,253 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/data/confirm-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatDate } from "@/lib/format";
+import { UNNAMED_FORM, type ReceivedForm } from "@/lib/domain/website-forms";
+import { cn } from "@/lib/utils";
+import {
+  createFormsSecretAction,
+  disconnectFormsAction,
+  revealFormsSecretAction,
+  switchFormsToServer,
+} from "@/server/submissions/connection-actions";
+
+async function copyText(value: string, label: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(`${label} copied.`);
+  } catch {
+    toast.error("The browser did not allow copying. Select the text and copy it.");
+  }
+}
+
+const withForm = (base: string, name: string) => (name ? `${base}?form=${encodeURIComponent(name)}` : base);
+
+function CopyField({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
+  const copy = () => copyText(value, label);
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-medium text-ink">{label}</span>
+      <div className="flex gap-2">
+        <Input
+          readOnly
+          value={value}
+          aria-label={label}
+          spellCheck={false}
+          className={cn("font-mono text-[13px]", secret && "tracking-tight")}
+          onFocus={(event) => event.currentTarget.select()}
+        />
+        <Button type="button" variant="outline" onClick={copy}>
+          Copy
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The webhook address for one form: the form's name goes in ?form=, as Fluent Forms does not send it. */
+export function WebhookAddress({ base }: { base: string }) {
+  const [formName, setFormName] = useState("");
+  const address = withForm(base, formName.trim());
+  return (
+    <div className="flex flex-col gap-4">
+      <label className="flex max-w-sm flex-col gap-1.5">
+        <span className="text-[13px] font-medium text-ink">Form name (optional)</span>
+        <Input value={formName} onChange={(event) => setFormName(event.target.value)} placeholder="e.g. Contact Us Form" />
+        <span className="text-xs text-ink-quiet">Shown on Submissions and Leads. Without it, forms are named from what they send.</span>
+      </label>
+      <CopyField label="Webhook address" value={address} />
+    </div>
+  );
+}
+
+/**
+ * Every form the dashboard has received, each with its own address to copy,
+ * so all of them can be checked or updated after a new secret.
+ */
+export function ReceivedForms({ base, forms }: { base: string; forms: ReceivedForm[] }) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Form</TableHead>
+          <TableHead className="text-right">Entries</TableHead>
+          <TableHead>Last entry</TableHead>
+          <TableHead className="w-0">
+            <span className="sr-only">Webhook address</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {forms.map((form) => {
+          const unnamed = form.name === UNNAMED_FORM;
+          return (
+            <TableRow key={form.name}>
+              <TableCell className="font-medium text-ink">
+                {form.name}
+                {unnamed ? <span className="block text-xs font-normal text-ink-quiet">Sent no name: type one above for its address</span> : null}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{form.entries.toLocaleString("en-US")}</TableCell>
+              <TableCell>{formatDate(form.lastAt)}</TableCell>
+              <TableCell>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => copyText(withForm(base, unnamed ? "" : form.name), `${form.name}'s address`)}
+                  aria-label={`Copy the webhook address for ${form.name}`}
+                >
+                  Copy address
+                </Button>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+/**
+ * Creates a new secret (the old one stops working at once) and, for a secret
+ * created here, shows it again so it can go into each form's webhook.
+ */
+export function FormsSecret({ dashboardSecret, active }: { dashboardSecret: boolean; active: boolean }) {
+  const router = useRouter();
+  const [secret, setSecret] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const create = () =>
+    startTransition(async () => {
+      const result = await createFormsSecretAction();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      setSecret(result.secret);
+      toast.success("New secret created. Paste it into every form's webhook.");
+      router.refresh();
+    });
+
+  const reveal = () =>
+    startTransition(async () => {
+      const result = await revealFormsSecretAction();
+      if (!result.ok) toast.error(result.error);
+      else setSecret(result.secret);
+    });
+
+  return (
+    <div className="flex flex-col gap-4">
+      {secret ? <CopyField label="Webhook secret" value={secret} secret /> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={() => (active ? setConfirming(true) : create())} disabled={pending}>
+          {pending ? "Working…" : active ? "Create a new secret" : "Create a secret and connect"}
+        </Button>
+        {dashboardSecret && !secret ? (
+          <Button variant="outline" onClick={reveal} disabled={pending}>
+            Show secret
+          </Button>
+        ) : null}
+        {secret ? (
+          <Button variant="ghost" className="text-ink-quiet" onClick={() => setSecret(null)}>
+            Hide secret
+          </Button>
+        ) : null}
+      </div>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Create a new secret?"
+        description="The current secret stops working now. Forms sent from the website are refused until the new secret is pasted into each form's webhook in Fluent Forms."
+        confirmLabel="Create secret"
+        onConfirm={create}
+      />
+    </div>
+  );
+}
+
+export function DisconnectForms({
+  label = "Disconnect",
+  size = "sm",
+  variant = "ghost",
+}: {
+  label?: string;
+  size?: "sm" | "default";
+  variant?: "ghost" | "destructive";
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const disconnect = () =>
+    startTransition(async () => {
+      const result = await disconnectFormsAction();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Website forms are disconnected.");
+      router.refresh();
+    });
+
+  return (
+    <>
+      <Button
+        variant={variant}
+        size={size}
+        className={cn(variant === "ghost" && "text-ink-quiet")}
+        onClick={() => setConfirming(true)}
+        disabled={pending}
+        aria-label="Disconnect website forms"
+      >
+        {pending ? "Disconnecting…" : label}
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Disconnect website forms?"
+        description="The dashboard refuses forms from the website until an admin connects them again, so new forms do not reach Submissions or Leads. Fluent Forms still keeps every entry on the website."
+        confirmLabel="Disconnect"
+        onConfirm={disconnect}
+      />
+    </>
+  );
+}
+
+export function SwitchFormsToServer() {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  const switchBack = () =>
+    startTransition(async () => {
+      const result = await switchFormsToServer();
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success("Website forms now use the secret from the server settings.");
+      router.refresh();
+    });
+
+  return (
+    <>
+      <Button variant="outline" onClick={() => setConfirming(true)} disabled={pending}>
+        {pending ? "Switching…" : "Use the server settings"}
+      </Button>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Use the server settings?"
+        description="Forms must send the secret in the server settings (FLUENT_FORMS_WEBHOOK_SECRET) again. A secret created here is deleted and stops working."
+        confirmLabel="Switch"
+        onConfirm={switchBack}
+      />
+    </>
+  );
+}

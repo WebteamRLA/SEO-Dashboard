@@ -1,3 +1,5 @@
+import { UNNAMED_FORM } from "@/lib/domain/website-forms";
+
 /**
  * Maps a Fluent Forms webhook body to a website form submission.
  *
@@ -194,7 +196,7 @@ export function toSubmission(
   const joinedName = [pick(flat, FIELDS.firstName), pick(flat, FIELDS.lastName)].filter(Boolean).join(" ") || null;
   const name = joinedName ?? pick(flat, FIELDS.fullName);
   const email = pick(flat, FIELDS.email);
-  const formName = (pick(flat, FIELDS.formName) ?? context.formName ?? "Website form").slice(0, 200);
+  const formName = (pick(flat, FIELDS.formName) ?? context.formName ?? UNNAMED_FORM).slice(0, 200);
 
   return {
     entryId: pick(flat, FIELDS.entryId),

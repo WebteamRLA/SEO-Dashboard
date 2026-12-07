@@ -1,13 +1,15 @@
 import "server-only";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
+import { readFormsSetting } from "./connection";
 import { parseFormEncoded, toSubmission } from "./fluent-forms";
 import { Prisma } from "@/generated/prisma/client";
 
 /**
  * Receives Fluent Forms submissions from the RLA website (Fluent Forms Pro >
  * form > Settings & Integrations > WebHook). Public, so it is guarded by a
- * shared secret sent in the `X-Webhook-Secret` header. Each entry is stored
+ * shared secret sent in the `X-Webhook-Secret` header: the one an admin
+ * created on Settings › Integration, otherwise FLUENT_FORMS_WEBHOOK_SECRET. Each entry is stored
  * once: a resent webhook refreshes the same row.
  *
  * Optional `?form=Contact%20Us%20Form` on the webhook URL names the form, as
@@ -79,12 +81,30 @@ function parseBody(raw: string, contentType: string): unknown {
   }
 }
 
+/** The secret forms must send, or why none is accepted. */
+async function expectedSecret(): Promise<{ secret: string } | { refused: "disconnected" | "not-configured" | "error" }> {
+  let saved;
+  try {
+    saved = await readFormsSetting();
+  } catch (error) {
+    console.error("Fluent Forms webhook could not read its setting:", describeError(error));
+    return { refused: "error" };
+  }
+  if (saved?.mode === "off") return { refused: "disconnected" };
+  if (saved?.mode === "secret") return { secret: saved.secret };
+  const secret = process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim();
+  return secret ? { secret } : { refused: "not-configured" };
+}
+
 export async function handleFluentFormsWebhook(request: Request): Promise<Response> {
-  const expected = process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim();
-  if (!expected) {
+  const setting = await expectedSecret();
+  if ("refused" in setting) {
+    if (setting.refused === "error") return reply(500, { status: "error" });
+    if (setting.refused === "disconnected") return reply(503, { status: "disconnected" });
     console.error("Fluent Forms webhook rejected: FLUENT_FORMS_WEBHOOK_SECRET is not set");
     return reply(503, { status: "not-configured" });
   }
+  const expected = setting.secret;
   const given = request.headers.get("x-webhook-secret")?.trim() ?? "";
   if (!given || !(await secretMatches(given, expected))) {
     return reply(401, { status: "unauthorized" });

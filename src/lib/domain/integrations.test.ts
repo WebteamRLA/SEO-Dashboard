@@ -8,6 +8,7 @@ const facts = (overrides: Partial<IntegrationFacts> = {}): IntegrationFacts => (
   quickbooks: null,
   google: { "search-console": null, analytics: null },
   teamwork: null,
+  forms: null,
   runs: { speed: null, indexing: null, crawl: null, aiVisibility: null },
   canManage: true,
   now: NOW,
@@ -35,7 +36,7 @@ describe("buildDataSources", () => {
     const sources = buildDataSources({}, facts());
     expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off", "off"]);
     // Search Console, GA4 and Teamwork can be connected from the dashboard without server keys.
-    expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4", "teamwork"]);
+    expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4", "teamwork", "forms"]);
     expect(buildDataSources({}, facts({ canManage: false })).every((s) => s.actions.length === 0)).toBe(true);
   });
 
@@ -88,6 +89,26 @@ describe("buildDataSources", () => {
     expect(off.actions).toEqual([change("Connect")]);
 
     expect(byId(FULL_ENV, facts({ canManage: false, teamwork: account })).teamwork!.actions).toEqual([]);
+  });
+
+  it("follows the website form secret set on the dashboard", () => {
+    const disconnect = { kind: "disconnect-forms", label: "Disconnect" };
+    const change = (label: string) => ({ kind: "link", label, href: "/settings/integrations/website-forms" });
+
+    expect(byId(FULL_ENV).forms!.actions).toEqual([change("Change"), disconnect]);
+    expect(byId({}).forms!.actions).toEqual([change("Connect")]);
+
+    const created = byId({}, facts({ forms: { mode: "secret", createdAt: "2026-12-01T00:00:00Z", createdBy: "Admin" } })).forms!;
+    expect(created.state).toBe("connected");
+    expect(created.actions).toEqual([change("Change"), disconnect]);
+
+    // Disconnected stays off even with the server secret.
+    const off = byId(FULL_ENV, facts({ forms: { mode: "off", changedAt: "2026-12-02T00:00:00Z", changedBy: "Admin" } })).forms!;
+    expect(off.state).toBe("off");
+    expect(off.statusLabel).toBe("Disconnected");
+    expect(off.actions).toEqual([change("Connect")]);
+
+    expect(byId(FULL_ENV, facts({ canManage: false })).forms!.actions).toEqual([]);
   });
 
   it("offers admins QuickBooks connect, disconnect and reconnect", () => {

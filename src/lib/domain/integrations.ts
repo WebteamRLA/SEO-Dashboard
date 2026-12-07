@@ -10,6 +10,7 @@
  */
 import { GOOGLE_SOURCES, type GoogleConnection, type GoogleSourceId } from "@/lib/domain/google-sources";
 import type { TeamworkConnectionView } from "@/lib/domain/teamwork-site";
+import { FORMS_SETTINGS, type FormsConnectionView } from "@/lib/domain/website-forms";
 import { formatDate } from "@/lib/format";
 import type { ISODateTime, StatusTone } from "@/lib/types";
 
@@ -19,7 +20,8 @@ export type IntegrationState = "connected" | "attention" | "off";
 export type IntegrationAction =
   | { kind: "link"; label: string; href: string }
   | { kind: "disconnect-google"; label: string; source: GoogleSourceId }
-  | { kind: "disconnect-teamwork"; label: string };
+  | { kind: "disconnect-teamwork"; label: string }
+  | { kind: "disconnect-forms"; label: string };
 
 /** Where admins change the Teamwork connection. */
 export const TEAMWORK_SETTINGS = "/settings/integrations/teamwork";
@@ -71,6 +73,8 @@ export interface IntegrationFacts {
   google: Record<GoogleSourceId, GoogleConnection | null>;
   /** Teamwork as set on this page; null when nothing is saved and the server settings apply. */
   teamwork: TeamworkConnectionView | null;
+  /** The form webhook's secret as set on this page; null when the server settings apply. */
+  forms: FormsConnectionView | null;
   runs: Record<"speed" | "indexing" | "crawl" | "aiVisibility", LatestRun | null>;
   /** Admins connect and disconnect QuickBooks, Search Console, GA4 and Teamwork. */
   canManage: boolean;
@@ -262,8 +266,49 @@ function teamworkSource(env: Env, facts: IntegrationFacts): DataSource {
   };
 }
 
+/**
+ * Website forms: the webhook secret an admin created here, forms switched off
+ * here, or (nothing saved) FLUENT_FORMS_WEBHOOK_SECRET in the server settings.
+ */
+function formsSource(env: Env, facts: IntegrationFacts): DataSource {
+  const base = {
+    id: "forms" as const,
+    name: "Website forms",
+    description: "Every form sent from the website through the Fluent Forms webhook",
+    showsIn: ["Submissions", "Leads"],
+  };
+  const admin = facts.canManage;
+  const link = (label: string): IntegrationAction[] => (admin ? [{ kind: "link", label, href: FORMS_SETTINGS }] : []);
+  const disconnect: IntegrationAction[] = admin ? [{ kind: "disconnect-forms", label: "Disconnect" }] : [];
+  const note = admin ? SERVER_NOTE : ADMIN_NOTE;
+  const connection = facts.forms;
+
+  if (connection?.mode === "off") {
+    return {
+      ...base,
+      state: "off",
+      statusLabel: "Disconnected",
+      detail: `Disconnected ${formatDate(connection.changedAt)} by ${connection.changedBy}`,
+      actions: link("Connect"),
+      note,
+    };
+  }
+  const on = connection?.mode === "secret" || has(env, "FLUENT_FORMS_WEBHOOK_SECRET");
+  return {
+    ...base,
+    state: on ? "connected" : "off",
+    statusLabel: STATUS_LABEL[on ? "connected" : "off"],
+    detail: !on
+      ? "Not receiving forms"
+      : facts.lastSubmissionAt
+        ? `Last form received ${formatDate(facts.lastSubmissionAt)}`
+        : "No forms received yet",
+    actions: on ? [...link("Change"), ...disconnect] : link("Connect"),
+    note,
+  };
+}
+
 export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[] {
-  const formsOn = has(env, "FLUENT_FORMS_WEBHOOK_SECRET");
   const emailOn = has(env, "RESEND_API_KEY");
   const emailFrom = env.RESEND_FROM?.trim();
 
@@ -271,21 +316,7 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
     googleSource(env, facts, "search-console"),
     googleSource(env, facts, "analytics"),
     teamworkSource(env, facts),
-    {
-      id: "forms",
-      name: "Website forms",
-      description: "Every form sent from the website through the Fluent Forms webhook",
-      showsIn: ["Submissions", "Leads"],
-      state: formsOn ? "connected" : "off",
-      statusLabel: STATUS_LABEL[formsOn ? "connected" : "off"],
-      detail: !formsOn
-        ? "Not receiving forms"
-        : facts.lastSubmissionAt
-          ? `Last form received ${formatDate(facts.lastSubmissionAt)}`
-          : "No forms received yet",
-      actions: [],
-      note: SERVER_NOTE,
-    },
+    formsSource(env, facts),
     quickBooksSource(env, facts),
     {
       id: "email",

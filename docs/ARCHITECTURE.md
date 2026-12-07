@@ -88,6 +88,15 @@ so the server settings do not take over until an admin chooses "Use the server s
 `*.teamwork.com` addresses over https are accepted, so a key is never sent elsewhere. The webhook
 that syncs board moves back still uses `TEAMWORK_WEBHOOK_TOKEN`.
 
+## Website form webhook
+
+Fluent Forms posts each entry to `/api/leads/fluent-forms` (or `/api/submissions/fluent-forms`)
+with a shared secret in `X-Webhook-Secret`. An admin can create that secret on Settings ›
+Integration › Website forms: it is stored encrypted in `application_setting` ("forms.webhook") and
+replaces `FLUENT_FORMS_WEBHOOK_SECRET` at once. Disconnecting saves an "off" row and the webhook
+answers 503 until an admin connects again or chooses "Use the server settings". The secret from the
+server settings is never shown on the page; one created there can be shown again to admins.
+
 ## Lead state
 
 Leads come from Courtney's Teamwork project "Pipeline - Business Development" (id 761381, override

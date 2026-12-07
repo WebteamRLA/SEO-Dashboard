@@ -1,0 +1,155 @@
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
+import { Panel } from "@/components/data/panel";
+import { StatusBadge } from "@/components/data/status-badge";
+import {
+  DisconnectForms,
+  FormsSecret,
+  ReceivedForms,
+  SwitchFormsToServer,
+  WebhookAddress,
+} from "@/features/settings/forms-connection-controls";
+import type { FormsSettings } from "@/lib/data/forms-connection";
+import { formatDate } from "@/lib/format";
+import type { StatusTone } from "@/lib/types";
+
+function Rows({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-border rounded-lg border border-border text-[13px]">
+      {rows.map(([term, value]) => (
+        <div key={term} className="flex flex-col gap-0.5 px-4 py-2.5 sm:flex-row sm:gap-4">
+          <dt className="shrink-0 text-ink-quiet sm:w-[160px]">{term}</dt>
+          <dd className="min-w-0 font-medium break-words text-ink">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} label={label} />;
+
+/** Settings › Integration › Website forms: the webhook address, its secret, and disconnecting. */
+export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
+  const { canManage, serverSecret, connection, webhookAddress, lastSubmissionAt, forms } = settings;
+  const created = connection?.mode === "secret" ? connection : null;
+  const off = connection?.mode === "off" ? connection : null;
+  const on = Boolean(created || (!off && serverSecret));
+  const last = lastSubmissionAt ? formatDate(lastSubmissionAt) : "None yet";
+
+  const rows: [string, ReactNode][] = off
+    ? [
+        ["Status", badge("neutral", "Disconnected")],
+        ["Disconnected", `${formatDate(off.changedAt)} by ${off.changedBy}`],
+        ["Last form received", last],
+      ]
+    : on
+      ? [
+          ["Status", badge("good", "Connected")],
+          ["Secret", created ? `Created here ${formatDate(created.createdAt)} by ${created.createdBy}` : "FLUENT_FORMS_WEBHOOK_SECRET in the server settings"],
+          ["Last form received", last],
+        ]
+      : [
+          ["Status", badge("neutral", "Not connected")],
+          ["Last form received", last],
+        ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Link href="/settings/integrations" className="flex w-fit items-center gap-1.5 text-[13px] text-ink-quiet hover:text-ink">
+        <ArrowLeft className="size-3.5" aria-hidden />
+        Integration
+      </Link>
+
+      <Panel id="forms-connection" title="Website forms" description="Forms sent from the website through the Fluent Forms webhook fill Submissions and Leads.">
+        <div className="flex flex-col gap-5">
+          <Rows rows={rows} />
+          {canManage ? (
+            (serverSecret && connection) || on ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {serverSecret && connection ? <SwitchFormsToServer /> : null}
+                {on ? <DisconnectForms variant="destructive" size="default" /> : null}
+              </div>
+            ) : null
+          ) : (
+            <p className="text-[13px] text-ink-quiet">Only admins can connect, change or disconnect the website forms.</p>
+          )}
+        </div>
+      </Panel>
+
+      {canManage ? (
+        <Panel
+          id="forms-secret"
+          title="Webhook secret"
+          description="Every form's webhook sends this secret, so the dashboard only accepts forms from your website."
+        >
+          <div className="flex flex-col gap-4">
+            <FormsSecret dashboardSecret={Boolean(created)} active={on} />
+            <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+              <li>
+                <strong className="font-medium text-ink">New secret:</strong> use it when the secret may have leaked or someone new manages the website. The old secret stops working at once, so paste the new one into every form&rsquo;s webhook straight away.
+              </li>
+              {created ? null : serverSecret ? (
+                <li>
+                  The secret in the server settings is never shown here. Creating a secret here replaces it for the website forms.
+                </li>
+              ) : null}
+              <li>
+                <strong className="font-medium text-ink">Disconnect:</strong> forms are refused until an admin connects them again. Fluent Forms still keeps every entry on the website.
+              </li>
+            </ul>
+          </div>
+        </Panel>
+      ) : null}
+
+      <Panel
+        id="forms-received"
+        title="Forms on the website"
+        description={
+          forms.length > 0
+            ? `${forms.length} ${forms.length === 1 ? "form has" : "forms have"} sent entries to the dashboard. After a new secret, update the webhook of each one.`
+            : "No form has sent an entry to the dashboard yet."
+        }
+      >
+        {forms.length > 0 && canManage && webhookAddress ? (
+          <ReceivedForms base={webhookAddress} forms={forms} />
+        ) : forms.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-[13px]">
+            {forms.map((form) => (
+              <li key={form.name} className="flex justify-between gap-4 px-4 py-2.5">
+                <span className="font-medium text-ink">{form.name}</span>
+                <span className="text-ink-quiet">
+                  {form.entries.toLocaleString("en-US")} {form.entries === 1 ? "entry" : "entries"} · last {formatDate(form.lastAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-ink-quiet">Set up a form below, then send a test entry.</p>
+        )}
+      </Panel>
+
+      {canManage ? (
+        <Panel id="forms-setup" title="Set up a form in Fluent Forms" description="For a new form, or to check one. Every form uses the same secret.">
+          <div className="flex flex-col gap-5">
+            {webhookAddress ? (
+              <WebhookAddress base={webhookAddress} />
+            ) : (
+              <p className="rounded-lg bg-tone-warning-bg px-4 py-3 text-[13px] text-ink-body">
+                The dashboard&rsquo;s own address (BETTER_AUTH_URL) is not set, so the webhook address cannot be shown.
+              </p>
+            )}
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+              <li>In WordPress, open Fluent Forms › the form › Settings &amp; Integrations › WebHook, and add a new webhook.</li>
+              <li>Request URL: the webhook address above. Request method: POST. Request body: all data.</li>
+              <li>
+                Request headers: add one named <code className="rounded bg-muted px-1 font-mono text-xs">X-Webhook-Secret</code> with the webhook secret as its value.
+              </li>
+              <li>Save, then send a test entry and check that it shows on Submissions.</li>
+            </ol>
+          </div>
+        </Panel>
+      ) : null}
+    </div>
+  );
+}

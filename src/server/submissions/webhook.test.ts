@@ -4,6 +4,10 @@ import { handleFluentFormsWebhook } from "./webhook";
 vi.mock("server-only", () => ({}));
 const { createDb } = vi.hoisted(() => ({ createDb: vi.fn() }));
 vi.mock("@/server/db/client", () => ({ createDb, releaseDb: async () => {} }));
+const { readFormsSetting } = vi.hoisted(() => ({
+  readFormsSetting: vi.fn<() => Promise<{ mode: "off" } | { mode: "secret"; secret: string } | null>>(),
+}));
+vi.mock("./connection", () => ({ readFormsSetting }));
 
 const SECRET = "test-secret-value";
 const URL_BASE = "https://seo.rightleftagency.com/api/leads/fluent-forms";
@@ -33,6 +37,8 @@ describe("Fluent Forms webhook", () => {
   beforeEach(() => {
     vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
     vi.spyOn(console, "error").mockImplementation(() => {});
+    readFormsSetting.mockReset();
+    readFormsSetting.mockResolvedValue(null);
     upsert = vi.fn(async () => ({ id: "sub-1" }));
     createDb.mockReset();
     createDb.mockReturnValue({ formSubmission: { upsert } });
@@ -41,6 +47,20 @@ describe("Fluent Forms webhook", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+  });
+
+  it("uses the secret created on the dashboard instead of the server setting", async () => {
+    readFormsSetting.mockResolvedValue({ mode: "secret", secret: "dashboard-secret" });
+    expect((await post(ENTRY)).status).toBe(401);
+    expect((await post(ENTRY, { "x-webhook-secret": "dashboard-secret" })).status).toBe(200);
+  });
+
+  it("refuses every form while the website forms are disconnected", async () => {
+    readFormsSetting.mockResolvedValue({ mode: "off" });
+    const response = await post(ENTRY);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ status: "disconnected" });
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it("stores a submission, named by the ?form= parameter", async () => {
