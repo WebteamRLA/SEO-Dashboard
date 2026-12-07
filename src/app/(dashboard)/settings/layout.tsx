@@ -4,7 +4,7 @@ import { PageBody, PageHeader } from "@/components/layout/page-header";
 
 export const metadata: Metadata = { title: "Settings" };
 
-/** The section tab bar (Team, Integrations, Notifications, ...) comes from the app shell. */
+/** The section tab bar (Team, Integration, Notifications, ...) comes from the app shell. */
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (
     <PageBody>
