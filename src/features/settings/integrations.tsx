@@ -4,7 +4,8 @@ import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { DataSource, IntegrationState, ManagedTool } from "@/lib/domain/integrations";
+import { DisconnectGoogleSource } from "@/features/settings/google-connection-controls";
+import type { DataSource, IntegrationAction, IntegrationState, ManagedTool } from "@/lib/domain/integrations";
 import type { StatusTone } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +40,23 @@ function SourceIcon({ id }: { id: DataSource["id"] }) {
   );
 }
 
+function ActionButton({ action, source }: { action: IntegrationAction; source: DataSource }) {
+  if (action.kind === "disconnect-google") return <DisconnectGoogleSource source={action.source} label={action.label} />;
+  const quiet = action.label === "Disconnect";
+  return (
+    <Link
+      href={action.href}
+      aria-label={`${action.label} ${source.name}`}
+      className={cn(
+        buttonVariants({ variant: quiet ? "ghost" : "outline", size: "sm" }),
+        quiet ? "text-ink-quiet" : "border-[#b3dbff] font-semibold text-[#0060ad]",
+      )}
+    >
+      {action.label}
+    </Link>
+  );
+}
+
 function SourceCard({ source }: { source: DataSource }) {
   const off = source.state === "off";
   return (
@@ -65,19 +83,14 @@ function SourceCard({ source }: { source: DataSource }) {
         <span className="max-w-full min-w-0 text-xs break-words text-ink-quiet sm:truncate" title={source.detail}>
           {source.detail}
         </span>
-        {source.action ? (
-          <Link
-            href={source.action.href}
-            aria-label={`${source.action.label} ${source.name}`}
-            className={cn(
-              buttonVariants({ variant: source.action.label === "Disconnect" ? "ghost" : "outline", size: "sm" }),
-              source.action.label === "Disconnect" ? "text-ink-quiet" : "border-[#b3dbff] font-semibold text-[#0060ad]",
-            )}
-          >
-            {source.action.label}
-          </Link>
+        {source.actions.length > 0 ? (
+          <span className="flex shrink-0 items-center gap-1.5">
+            {source.actions.map((action) => (
+              <ActionButton key={action.label} action={action} source={source} />
+            ))}
+          </span>
         ) : (
-          <span className="shrink-0 text-xs text-ink-quiet">Set in server settings</span>
+          <span className="shrink-0 text-xs text-ink-quiet">{source.note}</span>
         )}
       </div>
     </li>
@@ -91,7 +104,7 @@ export function Integrations({ sources, managed }: { sources: DataSource[]; mana
       <Panel
         id="data-sources"
         title="Data sources"
-        description="The tools this dashboard reads from and sends through. Keys live in the server settings; QuickBooks is connected from here."
+        description="The tools this dashboard reads from and sends through. Keys live in the server settings; Search Console, Google Analytics and QuickBooks can be connected from here."
         actions={
           <span className="text-[13px] text-ink-quiet">
             {connected} of {sources.length} connected

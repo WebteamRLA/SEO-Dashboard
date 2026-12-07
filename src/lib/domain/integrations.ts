@@ -4,18 +4,20 @@
  * few stored facts come in, the rows go out. Tested in integrations.test.ts.
  *
  * Only names of server settings are ever read here for presence, never shown
- * as values. The one value shown is the Search Console site address and the
- * GA4 property number, which are not secret.
+ * as values. The values shown are the Search Console site address, the GA4
+ * property number and name, and the email of a Google account connected to
+ * either, none of them secret.
  */
+import { GOOGLE_SOURCES, type GoogleConnection, type GoogleSourceId } from "@/lib/domain/google-sources";
 import { formatDate } from "@/lib/format";
 import type { ISODateTime, StatusTone } from "@/lib/types";
 
 export type IntegrationState = "connected" | "attention" | "off";
 
-export interface IntegrationAction {
-  label: string;
-  href: string;
-}
+/** A button on a card: a link, or a Google source's Disconnect (confirmed, then a server action). */
+export type IntegrationAction =
+  | { kind: "link"; label: string; href: string }
+  | { kind: "disconnect-google"; label: string; source: GoogleSourceId };
 
 /** A tool that feeds the dashboard: shown as a card. */
 export interface DataSource {
@@ -28,8 +30,10 @@ export interface DataSource {
   statusLabel: string;
   /** One line under the card: the account, the last activity, or what is missing. */
   detail: string;
-  /** Connected and disconnected from the dashboard itself (admins only); otherwise set in server settings. */
-  action: IntegrationAction | null;
+  /** Connected and disconnected from the dashboard itself (admins only). */
+  actions: IntegrationAction[];
+  /** Shown instead when there is no button: where the tool is set up. */
+  note: string;
 }
 
 /** A tool the agency runs for the account, with nothing to connect: shown as a table row. */
@@ -58,8 +62,10 @@ export interface IntegrationFacts {
     environment: "sandbox" | "production";
     refreshExpiresAt: ISODateTime;
   } | null;
+  /** Search Console and GA4 as set on this page; null when nothing is saved and the server settings apply. */
+  google: Record<GoogleSourceId, GoogleConnection | null>;
   runs: Record<"speed" | "indexing" | "crawl" | "aiVisibility", LatestRun | null>;
-  /** Admins connect and disconnect QuickBooks. */
+  /** Admins connect and disconnect QuickBooks, Search Console and GA4. */
   canManage: boolean;
   now: number;
   /** A run still "running" after this long died with its function. */
@@ -99,9 +105,94 @@ function partly(gaps: string[]): string {
   return `Missing server setting${gaps.length > 1 ? "s" : ""}: ${gaps.join(", ")}`;
 }
 
+const SERVER_NOTE = "Set in server settings";
+const ADMIN_NOTE = "Admins manage this connection";
+
+const GOOGLE_CARDS = {
+  "search-console": {
+    id: "gsc",
+    description: "Clicks, impressions and positions, and which pages Google has indexed",
+    showsIn: ["Search performance", "Site health"],
+    serverKey: "GSC_SITE_URL",
+  },
+  analytics: {
+    id: "ga4",
+    description: "Visits, channels and the events visitors trigger on the website",
+    showsIn: ["Overview", "Traffic", "Events", "Conversion"],
+    serverKey: "GA4_PROPERTY_ID",
+  },
+} as const;
+
+/** What the server settings read: the site address, or "Property <id>". */
+function serverTarget(env: Env, source: GoogleSourceId): string {
+  const value = env[GOOGLE_CARDS[source].serverKey]!.trim();
+  return source === "search-console" ? value : `Property ${value.replace(/^properties\//, "")}`;
+}
+
+/**
+ * Search Console or GA4: a Google account an admin connected here, switched
+ * off here, or (nothing saved) the service account in the server settings.
+ */
+function googleSource(env: Env, facts: IntegrationFacts, source: GoogleSourceId): DataSource {
+  const card = GOOGLE_CARDS[source];
+  const meta = GOOGLE_SOURCES[source];
+  const base = { id: card.id, name: meta.name, description: card.description, showsIn: [...card.showsIn] };
+  const admin = facts.canManage;
+  const link = (label: string): IntegrationAction[] => (admin ? [{ kind: "link", label, href: meta.settingsPath }] : []);
+  const disconnect: IntegrationAction[] = admin ? [{ kind: "disconnect-google", label: "Disconnect", source }] : [];
+  const note = admin ? SERVER_NOTE : ADMIN_NOTE;
+  const connection = facts.google[source];
+
+  if (connection?.mode === "off") {
+    return {
+      ...base,
+      state: "off",
+      statusLabel: "Disconnected",
+      detail: `Disconnected ${formatDate(connection.changedAt)} by ${connection.changedBy}`,
+      actions: link("Connect"),
+      note,
+    };
+  }
+  if (connection?.mode === "account") {
+    const account = connection.email ?? "Google account";
+    if (!connection.target) {
+      return {
+        ...base,
+        state: "attention",
+        statusLabel: `Choose a ${meta.target.one}`,
+        detail: `${account} · no ${meta.target.one} chosen yet`,
+        actions: [...link(`Choose ${meta.target.one}`), ...disconnect],
+        note,
+      };
+    }
+    const shown =
+      source === "search-console"
+        ? connection.target
+        : connection.targetName
+          ? `${connection.targetName} (${connection.target})`
+          : `Property ${connection.target}`;
+    return {
+      ...base,
+      state: "connected",
+      statusLabel: STATUS_LABEL.connected,
+      detail: `${shown} · ${account}`,
+      actions: [...link("Change"), ...disconnect],
+      note,
+    };
+  }
+  const settings = bySettings(env, ["GOOGLE_SERVICE_ACCOUNT_KEY", card.serverKey]);
+  return {
+    ...base,
+    state: settings.state,
+    statusLabel: STATUS_LABEL[settings.state],
+    detail:
+      settings.state === "connected" ? serverTarget(env, source) : settings.state === "off" ? "Not connected yet" : partly(settings.missing),
+    actions: settings.state === "connected" ? [...link("Change"), ...disconnect] : link("Connect"),
+    note,
+  };
+}
+
 export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[] {
-  const gsc = bySettings(env, ["GOOGLE_SERVICE_ACCOUNT_KEY", "GSC_SITE_URL"]);
-  const ga4 = bySettings(env, ["GOOGLE_SERVICE_ACCOUNT_KEY", "GA4_PROPERTY_ID"]);
   const teamwork = bySettings(env, ["TEAMWORK_BASE_URL", "TEAMWORK_API_KEY"]);
 
   const teamworkHost = hostOf(env.TEAMWORK_BASE_URL);
@@ -117,29 +208,8 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
   const emailFrom = env.RESEND_FROM?.trim();
 
   return [
-    {
-      id: "gsc",
-      name: "Google Search Console",
-      description: "Clicks, impressions and positions, and which pages Google has indexed",
-      showsIn: ["Search performance", "Site health"],
-      state: gsc.state,
-      statusLabel: STATUS_LABEL[gsc.state],
-      detail: gsc.state === "connected" ? env.GSC_SITE_URL!.trim() : gsc.state === "off" ? "Not connected yet" : partly(gsc.missing),
-      action: null,
-    },
-    {
-      id: "ga4",
-      name: "Google Analytics 4",
-      description: "Visits, channels and the events visitors trigger on the website",
-      showsIn: ["Overview", "Traffic", "Events", "Conversion"],
-      state: ga4.state,
-      statusLabel: STATUS_LABEL[ga4.state],
-      detail:
-        ga4.state === "connected"
-          ? `Property ${env.GA4_PROPERTY_ID!.trim().replace(/^properties\//, "")}`
-          : ga4.state === "off" ? "Not connected yet" : partly(ga4.missing),
-      action: null,
-    },
+    googleSource(env, facts, "search-console"),
+    googleSource(env, facts, "analytics"),
     {
       id: "teamwork",
       name: "Teamwork",
@@ -148,7 +218,8 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
       state: teamwork.state,
       statusLabel: STATUS_LABEL[teamwork.state],
       detail: teamworkDetail,
-      action: null,
+      actions: [],
+      note: SERVER_NOTE,
     },
     {
       id: "forms",
@@ -162,7 +233,8 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
         : facts.lastSubmissionAt
           ? `Last form received ${formatDate(facts.lastSubmissionAt)}`
           : "No forms received yet",
-      action: null,
+      actions: [],
+      note: SERVER_NOTE,
     },
     quickBooksSource(env, facts),
     {
@@ -173,7 +245,8 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
       state: emailOn ? "connected" : "off",
       statusLabel: STATUS_LABEL[emailOn ? "connected" : "off"],
       detail: emailOn ? `Sends as ${emailFrom ? emailFrom : "the default sender"}` : "Emails are not sent",
-      action: null,
+      actions: [],
+      note: SERVER_NOTE,
     },
   ];
 }
@@ -192,13 +265,15 @@ function quickBooksSource(env: Env, facts: IntegrationFacts): DataSource {
       state: keys.state,
       statusLabel: STATUS_LABEL[keys.state],
       detail: keys.state === "off" ? "Intuit app keys are not set on the server" : partly(keys.missing),
-      action: null,
+      actions: [],
+      note: SERVER_NOTE,
     };
   }
   const connection = facts.quickbooks;
-  const manage = (label: string, href: string) => (facts.canManage ? { label, href } : null);
+  const manage = (label: string, href: string): Pick<DataSource, "actions" | "note"> =>
+    facts.canManage ? { actions: [{ kind: "link", label, href }], note: SERVER_NOTE } : { actions: [], note: ADMIN_NOTE };
   if (!connection) {
-    return { ...base, state: "off", statusLabel: STATUS_LABEL.off, detail: "Not connected yet", action: manage("Connect", "/quickbooks/connect") };
+    return { ...base, state: "off", statusLabel: STATUS_LABEL.off, detail: "Not connected yet", ...manage("Connect", "/quickbooks/connect") };
   }
   const company = connection.companyName ?? `Company ${connection.realmId}`;
   const where = connection.environment === "sandbox" ? `${company} · Sandbox` : company;
@@ -208,10 +283,10 @@ function quickBooksSource(env: Env, facts: IntegrationFacts): DataSource {
       state: "attention",
       statusLabel: "Reconnect needed",
       detail: `${where} · access expired`,
-      action: manage("Reconnect", "/quickbooks/connect"),
+      ...manage("Reconnect", "/quickbooks/connect"),
     };
   }
-  return { ...base, state: "connected", statusLabel: STATUS_LABEL.connected, detail: where, action: manage("Disconnect", "/quickbooks/disconnect") };
+  return { ...base, state: "connected", statusLabel: STATUS_LABEL.connected, detail: where, ...manage("Disconnect", "/quickbooks/disconnect") };
 }
 
 function runStatus(run: LatestRun | null, facts: IntegrationFacts, staleRunMs = facts.staleRunMs): Pick<ManagedTool, "tone" | "statusLabel" | "detail"> {
@@ -226,7 +301,7 @@ function runStatus(run: LatestRun | null, facts: IntegrationFacts, staleRunMs = 
 
 export function buildManagedTools(env: Env, facts: IntegrationFacts): ManagedTool[] {
   const notSetUp = (detail: string) => ({ tone: "neutral" as const, statusLabel: "Not set up", detail });
-  const googleOn = has(env, "GOOGLE_SERVICE_ACCOUNT_KEY", "GSC_SITE_URL");
+  const googleOn = googleSource(env, facts, "search-console").state === "connected";
   return [
     {
       id: "google-sign-in",

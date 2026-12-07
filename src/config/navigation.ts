@@ -188,6 +188,12 @@ export const NAVIGATION: NavGroup[] = [
   },
 ];
 
+/** Names for pages below a nav entry, shown in the breadcrumb instead of "Details". */
+export const DETAIL_LABELS: Record<string, string> = {
+  "/settings/integrations/search-console": "Search Console",
+  "/settings/integrations/google-analytics": "Google Analytics",
+};
+
 export interface ActiveNav {
   group: NavGroup;
   item: NavItem;

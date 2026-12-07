@@ -2,6 +2,8 @@ import "server-only";
 import { buildDataSources, buildManagedTools, type DataSource, type LatestRun, type ManagedTool } from "@/lib/domain/integrations";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
+import type { GoogleConnection, GoogleSourceId } from "@/lib/domain/google-sources";
+import { getGoogleConnection } from "@/server/google/connections";
 import { describeError } from "@/server/log";
 import { quickBooksConfigured } from "@/server/quickbooks/config";
 import { getConnection, type QuickBooksConnection } from "@/server/quickbooks/connection";
@@ -18,7 +20,7 @@ const RUN_FIELDS = { status: true, startedAt: true, finishedAt: true } as const;
 /**
  * Every outside tool the dashboard uses and whether it is set up. Reads which
  * server settings are present (never their values) and a few stored facts:
- * the newest website form, the QuickBooks connection, the latest Site
+ * the newest website form, the QuickBooks, Search Console and GA4 connections, the latest Site
  * health runs and the latest AI visibility check. Makes no calls to the
  * tools themselves, so the page stays fast.
  */
@@ -29,7 +31,12 @@ export async function getIntegrations(): Promise<IntegrationsData> {
   try {
     const latestRun = (kind: string) =>
       db.siteHealthRun.findFirst({ where: { kind }, orderBy: { startedAt: "desc" }, select: RUN_FIELDS });
-    const [lastSubmission, speed, indexing, crawl, aiVisibility, quickbooks] = await Promise.all([
+    const googleConnection = (source: GoogleSourceId) =>
+      getGoogleConnection(source).catch((error): GoogleConnection | null => {
+        console.error(`The ${source} connection could not be read:`, describeError(error));
+        return null;
+      });
+    const [lastSubmission, speed, indexing, crawl, aiVisibility, quickbooks, searchConsole, analytics] = await Promise.all([
       db.formSubmission.findFirst({ orderBy: { submittedAt: "desc" }, select: { submittedAt: true } }),
       latestRun("speed"),
       latestRun("indexing"),
@@ -45,12 +52,15 @@ export async function getIntegrations(): Promise<IntegrationsData> {
             return null;
           })
         : Promise.resolve(null),
+      googleConnection("search-console"),
+      googleConnection("analytics"),
     ]);
     const toRun = (row: { status: string; startedAt: Date; finishedAt: Date | null } | null): LatestRun | null =>
       row ? { status: row.status, startedAt: row.startedAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null } : null;
     facts = {
       lastSubmissionAt: lastSubmission?.submittedAt.toISOString() ?? null,
       quickbooks,
+      google: { "search-console": searchConsole, analytics },
       runs: { speed: toRun(speed), indexing: toRun(indexing), crawl: toRun(crawl), aiVisibility: toRun(aiVisibility) },
       canManage: user.role === "admin",
       now: Date.now(),

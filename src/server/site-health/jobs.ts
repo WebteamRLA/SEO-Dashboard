@@ -1,7 +1,6 @@
 import "server-only";
 import { createDb, releaseDb } from "@/server/db/client";
-import { accessToken } from "@/server/google/client";
-import { getSearchConsoleSite } from "@/server/google/config";
+import { searchConsoleAccess, siteForChecks } from "@/server/google/connections";
 import { runCrawl } from "./crawl";
 import { inspectPages } from "./indexing";
 import { fetchSitemapUrls } from "./sitemap";
@@ -54,21 +53,23 @@ export function homePage(property: string): string {
   return domain ? `https://${domain.replace(/\/+$/, "")}/` : property;
 }
 
-async function runJob(kind: SiteHealthKind, property: string, deadline: number): Promise<unknown> {
-  // URL Inspection needs the property as Search Console names it; everything else needs a web address.
-  const siteUrl = homePage(property);
+async function runJob(kind: SiteHealthKind, deadline: number): Promise<unknown> {
+  if (kind === "indexing") {
+    // URL Inspection needs Search Console access and the property as Search Console names it.
+    const access = await searchConsoleAccess();
+    const urls = await fetchSitemapUrls(homePage(access.site));
+    // An empty list means the sitemap could not be read, not that there is nothing to index.
+    if (urls.length === 0) throw new Error("No pages found in the site's sitemap.");
+    return inspectPages(urls, access.site, () => access.token(), { previous: await previousIndexing(), deadline });
+  }
+  // The speed test and the crawl only need the website's address.
+  const siteUrl = homePage(await siteForChecks());
   if (kind === "speed") {
     const key = getPageSpeedKey();
     if (!key) throw new Error("PAGESPEED_API_KEY is not set, so the speed test cannot run.");
     return fetchPageSpeed(siteUrl, key, Math.min(120_000, Math.max(10_000, deadline - Date.now())));
   }
   if (kind === "crawl") return runCrawl(siteUrl, deadline);
-  if (kind === "indexing") {
-    const urls = await fetchSitemapUrls(siteUrl);
-    // An empty list means the sitemap could not be read, not that there is nothing to index.
-    if (urls.length === 0) throw new Error("No pages found in the site's sitemap.");
-    return inspectPages(urls, property, accessToken, { previous: await previousIndexing(), deadline });
-  }
   throw new Error(`Unknown check "${String(kind)}".`);
 }
 
@@ -136,7 +137,7 @@ async function runOne(kind: SiteHealthKind, deadline: number): Promise<"ok" | "e
 
   let outcome: { status: "ok"; result: object } | { status: "error"; error: string };
   try {
-    outcome = { status: "ok", result: storable(await runJob(kind, getSearchConsoleSite(), deadline)) };
+    outcome = { status: "ok", result: storable(await runJob(kind, deadline)) };
   } catch (error) {
     outcome = { status: "error", error: reason(error) };
   }

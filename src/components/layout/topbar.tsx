@@ -12,7 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { findActiveNav } from "@/config/navigation";
+import { DETAIL_LABELS, findActiveNav } from "@/config/navigation";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AppNotification, ISODate, NotificationKind } from "@/lib/types";
@@ -46,7 +46,7 @@ function Breadcrumb() {
             {pageLabel}
           </PeriodLink>
           <ChevronRight className="size-3.5 shrink-0 text-ink-quiet" aria-hidden />
-          <span className="truncate font-medium text-ink" aria-current="page">Details</span>
+          <span className="truncate font-medium text-ink" aria-current="page">{DETAIL_LABELS[pathname] ?? "Details"}</span>
         </>
       ) : (
         <span className="truncate font-medium text-ink" aria-current="page">{pageLabel}</span>

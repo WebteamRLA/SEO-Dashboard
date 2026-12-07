@@ -6,6 +6,7 @@ const NOW = Date.parse("2026-12-07T12:00:00Z");
 const facts = (overrides: Partial<IntegrationFacts> = {}): IntegrationFacts => ({
   lastSubmissionAt: null,
   quickbooks: null,
+  google: { "search-console": null, analytics: null },
   runs: { speed: null, indexing: null, crawl: null, aiVisibility: null },
   canManage: true,
   now: NOW,
@@ -32,7 +33,9 @@ describe("buildDataSources", () => {
   it("shows everything as not connected with no settings", () => {
     const sources = buildDataSources({}, facts());
     expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off", "off"]);
-    expect(sources.every((s) => s.action === null)).toBe(true);
+    // Search Console and GA4 can be connected from the dashboard without server keys.
+    expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4"]);
+    expect(buildDataSources({}, facts({ canManage: false })).every((s) => s.actions.length === 0)).toBe(true);
   });
 
   it("shows the account for configured sources and never a secret", () => {
@@ -51,19 +54,75 @@ describe("buildDataSources", () => {
   });
 
   it("offers admins QuickBooks connect, disconnect and reconnect", () => {
-    expect(byId(FULL_ENV).quickbooks!.action).toEqual({ label: "Connect", href: "/quickbooks/connect" });
+    expect(byId(FULL_ENV).quickbooks!.actions).toEqual([{ kind: "link", label: "Connect", href: "/quickbooks/connect" }]);
 
     const company = { companyName: "Sandbox Co", realmId: "1", environment: "sandbox" as const, refreshExpiresAt: "2027-03-01T00:00:00Z" };
     const connected = byId(FULL_ENV, facts({ quickbooks: company })).quickbooks!;
     expect(connected.state).toBe("connected");
     expect(connected.detail).toBe("Sandbox Co · Sandbox");
-    expect(connected.action?.label).toBe("Disconnect");
+    expect(connected.actions.map((a) => a.label)).toEqual(["Disconnect"]);
 
     const expired = byId(FULL_ENV, facts({ quickbooks: { ...company, refreshExpiresAt: "2026-12-01T00:00:00Z" } })).quickbooks!;
     expect(expired.state).toBe("attention");
-    expect(expired.action?.label).toBe("Reconnect");
+    expect(expired.actions.map((a) => a.label)).toEqual(["Reconnect"]);
 
-    expect(byId(FULL_ENV, facts({ quickbooks: company, canManage: false })).quickbooks!.action).toBeNull();
+    expect(byId(FULL_ENV, facts({ quickbooks: company, canManage: false })).quickbooks!.actions).toEqual([]);
+  });
+
+  describe("Google sources", () => {
+    const labels = (source: { actions: { label: string; kind: string }[] }) => source.actions.map((a) => `${a.kind}:${a.label}`);
+    const google = (gsc: IntegrationFacts["google"]["search-console"], ga4: IntegrationFacts["google"]["analytics"] = null) =>
+      facts({ google: { "search-console": gsc, analytics: ga4 } });
+    const account = { mode: "account" as const, email: "seo@client.com", connectedAt: "2026-12-07T10:00:00Z", connectedBy: "Raihan" };
+    const off = { mode: "off" as const, changedAt: "2026-12-07T10:00:00Z", changedBy: "Raihan" };
+
+    it("lets admins change or disconnect the service account from the server settings", () => {
+      for (const id of ["gsc", "ga4"]) {
+        const source = byId(FULL_ENV)[id]!;
+        expect(source.state).toBe("connected");
+        expect(labels(source)).toEqual(["link:Change", "disconnect-google:Disconnect"]);
+        expect(byId(FULL_ENV, facts({ canManage: false }))[id]!.actions).toEqual([]);
+      }
+      expect(byId(FULL_ENV).ga4!.actions[0]).toEqual({ kind: "link", label: "Change", href: "/settings/integrations/google-analytics" });
+      expect(byId(FULL_ENV).ga4!.actions[1]).toEqual({ kind: "disconnect-google", label: "Disconnect", source: "analytics" });
+    });
+
+    it("shows a connected Google account with its site or property", () => {
+      const sources = byId(
+        {},
+        google(
+          { ...account, target: "sc-domain:client.com", targetName: "client.com" },
+          { ...account, target: "123456", targetName: "Client website" },
+        ),
+      );
+      expect(sources.gsc!.detail).toBe("sc-domain:client.com · seo@client.com");
+      expect(sources.ga4!.state).toBe("connected");
+      expect(sources.ga4!.detail).toBe("Client website (123456) · seo@client.com");
+      expect(labels(sources.ga4!)).toEqual(["link:Change", "disconnect-google:Disconnect"]);
+    });
+
+    it("asks for a site or property when none is chosen", () => {
+      const sources = byId(FULL_ENV, google({ ...account, target: null, targetName: null }, { ...account, target: null, targetName: null }));
+      expect(sources.gsc!.state).toBe("attention");
+      expect(sources.gsc!.statusLabel).toBe("Choose a site");
+      expect(labels(sources.gsc!)).toEqual(["link:Choose site", "disconnect-google:Disconnect"]);
+      expect(sources.ga4!.statusLabel).toBe("Choose a property");
+    });
+
+    it("stays disconnected even with a service account in the server settings", () => {
+      const sources = byId(FULL_ENV, google(off, off));
+      for (const id of ["gsc", "ga4"]) {
+        expect(sources[id]!.state).toBe("off");
+        expect(sources[id]!.statusLabel).toBe("Disconnected");
+        expect(sources[id]!.detail).toMatch(/^Disconnected .+ by Raihan$/);
+        expect(labels(sources[id]!)).toEqual(["link:Connect"]);
+      }
+    });
+
+    it("marks the indexing check not set up once Search Console is disconnected", () => {
+      expect(buildManagedTools(FULL_ENV, google(off)).find((t) => t.id === "indexing")!.statusLabel).toBe("Not set up");
+      expect(buildManagedTools(FULL_ENV, facts()).find((t) => t.id === "indexing")!.statusLabel).toBe("Not run yet");
+    });
   });
 });
 

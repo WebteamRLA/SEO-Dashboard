@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/db/client", () => ({ createDb: vi.fn(), releaseDb: vi.fn() }));
-vi.mock("@/server/google/client", () => ({ accessToken: vi.fn() }));
-vi.mock("@/server/google/config", () => ({ getSearchConsoleSite: vi.fn() }));
+vi.mock("@/server/google/connections", () => ({ searchConsoleAccess: vi.fn(), siteForChecks: vi.fn() }));
 
 const { homePage } = await import("./jobs");
 

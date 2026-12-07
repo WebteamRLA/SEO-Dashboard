@@ -45,13 +45,59 @@ Results are cached for 10 minutes per server instance. Each source works on its 
 so Search Console can be live while GA4 still waits for access. A source that is not
 set up shows "Not connected yet"; one that fails shows the reason. Neither breaks the page.
 
+## Connecting Search Console and GA4 from the dashboard
+
+Admins can change either source without touching the server settings, on
+**Settings › Integration**: `/settings/integrations/search-console` and
+`/settings/integrations/google-analytics`. Each source is set on its own, so they can use
+different Google accounts.
+
+- **Connect a Google account**: sign in with any Google account that can see the site in
+  Search Console, or the property in GA4 (read-only access), then choose which site or
+  property the dashboard shows. If the account can see the one shown before, or only one,
+  it is chosen for you.
+- **Disconnect**: the pages that use that source show "not connected" until an admin
+  connects again. The server settings do not take over by themselves. A connected
+  account's token is deleted and Google is asked to cancel it, unless the other source
+  still uses the same Google account. Google cancels everything that account granted the
+  dashboard, so that person sees Google's consent screen again the next time they sign in.
+- **Use the server's service account**: goes back to `GOOGLE_SERVICE_ACCOUNT_KEY` with
+  `GSC_SITE_URL` or `GA4_PROPERTY_ID` (shown only when those are set).
+
+With nothing changed here, the service account in the server settings is used, as before.
+Connections are stored in `application_setting` (`google.search-console`,
+`google.analytics`), with tokens encrypted by a key derived from `BETTER_AUTH_SECRET`.
+The Site health speed test and weekly crawl use the connected Search Console site's
+address, or `GSC_SITE_URL` when disconnected.
+
+It reuses the Google sign-in OAuth client (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`).
+In Google Cloud, once per deployment:
+
+1. **APIs & Services > Credentials >** the OAuth client **> Authorized redirect URIs**: add
+   both, for each address the dashboard runs on (e.g. `http://localhost:3000` and production):
+   - `<BETTER_AUTH_URL>/api/google/search-console/callback`
+   - `<BETTER_AUTH_URL>/api/google/analytics/callback`
+2. **Google Auth Platform > Data access**: add the scopes
+   `https://www.googleapis.com/auth/webmasters.readonly` and
+   `https://www.googleapis.com/auth/analytics.readonly`.
+3. **APIs & Services > Library**: enable the **Google Analytics Admin API**. The GA4 page
+   uses it to list the account's properties.
+4. **Audience**: an *Internal* app only lets accounts in your Google Workspace connect. To
+   connect a client's own Google account the app must be *External*. While an External app
+   is in *Testing*, only listed test users can connect and Google expires their access
+   after 7 days; these are sensitive scopes, so publishing the app needs Google's
+   verification.
+
+Code: `src/server/google/oauth.ts`, `src/server/google/connections.ts`,
+`src/server/google/routes.ts`, `src/features/settings/google-connection-page.tsx`.
+
 ## Setup (once)
 
 1. **Google Cloud project.** Use the project that holds the sign-in OAuth client, or any other.
 2. **Enable APIs** (APIs & Services > Library):
    - Google Search Console API
    - Google Analytics Data API
-   - Google Analytics Admin API (optional; only lets `npm run check:google` list properties)
+   - Google Analytics Admin API (lists GA4 properties when connecting a Google account, and for `npm run check:google`)
 3. **Create the service account** (IAM & Admin > Service accounts > Create). No project
    roles are needed. Open it > Keys > Add key > JSON. Keep the file out of this repository.
    If key creation is blocked, the organisation policy
