@@ -179,6 +179,7 @@ export const NAVIGATION: NavGroup[] = [
     tabs: true,
     items: [
       { label: "Team & Access", tabLabel: "Team", href: "/settings/team" },
+      { label: "Integrations", href: "/settings/integrations" },
       { label: "Notifications", href: "/settings/notifications" },
       { label: "Conversion", href: "/settings/conversion" },
       { label: "AI visibility", href: "/settings/ai-visibility" },

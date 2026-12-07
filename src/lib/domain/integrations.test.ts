@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { buildDataSources, buildManagedTools, type IntegrationFacts } from "./integrations";
+
+const NOW = Date.parse("2026-12-07T12:00:00Z");
+
+const facts = (overrides: Partial<IntegrationFacts> = {}): IntegrationFacts => ({
+  lastSubmissionAt: null,
+  quickbooks: null,
+  runs: { speed: null, indexing: null, crawl: null, aiVisibility: null },
+  canManage: true,
+  now: NOW,
+  staleRunMs: 20 * 60_000,
+  aiStaleRunMs: 15 * 60_000,
+  ...overrides,
+});
+
+const FULL_ENV = {
+  GOOGLE_SERVICE_ACCOUNT_KEY: "{}",
+  GSC_SITE_URL: "https://www.rightleftagency.com/",
+  GA4_PROPERTY_ID: "properties/314887303",
+  TEAMWORK_BASE_URL: "https://rla.teamwork.com/",
+  TEAMWORK_API_KEY: "secret-key",
+  FLUENT_FORMS_WEBHOOK_SECRET: "secret",
+  QUICKBOOKS_CLIENT_ID: "id",
+  QUICKBOOKS_CLIENT_SECRET: "secret",
+  RESEND_API_KEY: "re_secret",
+};
+
+const byId = (env: Record<string, string>, f = facts()) => Object.fromEntries(buildDataSources(env, f).map((s) => [s.id, s]));
+
+describe("buildDataSources", () => {
+  it("shows everything as not connected with no settings", () => {
+    const sources = buildDataSources({}, facts());
+    expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off", "off"]);
+    expect(sources.every((s) => s.action === null)).toBe(true);
+  });
+
+  it("shows the account for configured sources and never a secret", () => {
+    const sources = byId(FULL_ENV, facts({ lastSubmissionAt: "2026-12-05T15:00:00Z" }));
+    expect(sources.gsc!.detail).toBe("https://www.rightleftagency.com/");
+    expect(sources.ga4!.detail).toBe("Property 314887303");
+    expect(sources.teamwork!.detail).toBe("rla.teamwork.com · Board moves not synced back yet");
+    expect(sources.forms!.detail).toMatch(/^Last form received /);
+    expect(JSON.stringify(Object.values(sources))).not.toMatch(/secret/);
+  });
+
+  it("flags a partly set up source and names the missing setting", () => {
+    const sources = byId({ GSC_SITE_URL: "sc-domain:example.com" });
+    expect(sources.gsc!.state).toBe("attention");
+    expect(sources.gsc!.detail).toBe("Missing server setting: GOOGLE_SERVICE_ACCOUNT_KEY");
+  });
+
+  it("offers admins QuickBooks connect, disconnect and reconnect", () => {
+    expect(byId(FULL_ENV).quickbooks!.action).toEqual({ label: "Connect", href: "/quickbooks/connect" });
+
+    const company = { companyName: "Sandbox Co", realmId: "1", environment: "sandbox" as const, refreshExpiresAt: "2027-03-01T00:00:00Z" };
+    const connected = byId(FULL_ENV, facts({ quickbooks: company })).quickbooks!;
+    expect(connected.state).toBe("connected");
+    expect(connected.detail).toBe("Sandbox Co · Sandbox");
+    expect(connected.action?.label).toBe("Disconnect");
+
+    const expired = byId(FULL_ENV, facts({ quickbooks: { ...company, refreshExpiresAt: "2026-12-01T00:00:00Z" } })).quickbooks!;
+    expect(expired.state).toBe("attention");
+    expect(expired.action?.label).toBe("Reconnect");
+
+    expect(byId(FULL_ENV, facts({ quickbooks: company, canManage: false })).quickbooks!.action).toBeNull();
+  });
+});
+
+describe("buildManagedTools", () => {
+  it("reads the latest run of each check", () => {
+    const tools = Object.fromEntries(
+      buildManagedTools(
+        { ...FULL_ENV, PAGESPEED_API_KEY: "k", DATAFORSEO_LOGIN: "l", DATAFORSEO_PASSWORD: "p" },
+        facts({
+          runs: {
+            speed: { status: "ok", startedAt: "2026-12-07T07:00:00Z", finishedAt: "2026-12-07T07:01:00Z" },
+            indexing: { status: "running", startedAt: "2026-12-07T06:00:00Z", finishedAt: null },
+            crawl: { status: "error", startedAt: "2026-12-01T08:00:00Z", finishedAt: "2026-12-01T08:05:00Z" },
+            aiVisibility: { status: "running", startedAt: "2026-12-07T11:50:00Z", finishedAt: null },
+          },
+        }),
+      ).map((t) => [t.id, t]),
+    );
+    expect(tools.speed!.statusLabel).toBe("Active");
+    // Running for six hours: the function died.
+    expect(tools.indexing!.statusLabel).toBe("Failed");
+    expect(tools.crawl!.statusLabel).toBe("Failed");
+    expect(tools["google-sign-in"]!.statusLabel).toBe("Not set up");
+    // Started ten minutes ago, inside its own 15-minute limit.
+    expect(tools["ai-visibility"]!.statusLabel).toBe("Running");
+  });
+
+  it("marks the speed test not set up without a PageSpeed key", () => {
+    const speed = buildManagedTools({}, facts()).find((t) => t.id === "speed")!;
+    expect(speed.statusLabel).toBe("Not set up");
+  });
+
+  it("marks the AI visibility check not set up without a DataForSEO login", () => {
+    const ai = buildManagedTools({ DATAFORSEO_LOGIN: "l" }, facts()).find((t) => t.id === "ai-visibility")!;
+    expect(ai.statusLabel).toBe("Not set up");
+  });
+});

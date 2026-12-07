@@ -1,0 +1,271 @@
+/**
+ * What Settings › Integrations shows: every outside tool this dashboard reads
+ * from or sends to, and whether it is set up. Pure: the server settings and a
+ * few stored facts come in, the rows go out. Tested in integrations.test.ts.
+ *
+ * Only names of server settings are ever read here for presence, never shown
+ * as values. The one value shown is the Search Console site address and the
+ * GA4 property number, which are not secret.
+ */
+import { formatDate } from "@/lib/format";
+import type { ISODateTime, StatusTone } from "@/lib/types";
+
+export type IntegrationState = "connected" | "attention" | "off";
+
+export interface IntegrationAction {
+  label: string;
+  href: string;
+}
+
+/** A tool that feeds the dashboard: shown as a card. */
+export interface DataSource {
+  id: "gsc" | "ga4" | "teamwork" | "forms" | "quickbooks" | "email";
+  name: string;
+  description: string;
+  /** Dashboard pages that use it. */
+  showsIn: string[];
+  state: IntegrationState;
+  statusLabel: string;
+  /** One line under the card: the account, the last activity, or what is missing. */
+  detail: string;
+  /** Connected and disconnected from the dashboard itself (admins only); otherwise set in server settings. */
+  action: IntegrationAction | null;
+}
+
+/** A tool the agency runs for the account, with nothing to connect: shown as a table row. */
+export interface ManagedTool {
+  id: "google-sign-in" | "speed" | "indexing" | "crawl" | "ai-visibility";
+  name: string;
+  description: string;
+  showsIn: string;
+  tone: StatusTone;
+  statusLabel: string;
+  detail: string;
+}
+
+export interface LatestRun {
+  status: string;
+  startedAt: ISODateTime;
+  finishedAt: ISODateTime | null;
+}
+
+export interface IntegrationFacts {
+  /** The newest website form the webhook stored. */
+  lastSubmissionAt: ISODateTime | null;
+  quickbooks: {
+    companyName: string | null;
+    realmId: string;
+    environment: "sandbox" | "production";
+    refreshExpiresAt: ISODateTime;
+  } | null;
+  runs: Record<"speed" | "indexing" | "crawl" | "aiVisibility", LatestRun | null>;
+  /** Admins connect and disconnect QuickBooks. */
+  canManage: boolean;
+  now: number;
+  /** A run still "running" after this long died with its function. */
+  staleRunMs: number;
+  /** The same for the AI visibility check, which has its own limit. */
+  aiStaleRunMs: number;
+}
+
+export type Env = Record<string, string | undefined>;
+
+const has = (env: Env, ...keys: string[]) => keys.every((key) => Boolean(env[key]?.trim()));
+
+const missing = (env: Env, keys: string[]) => keys.filter((key) => !env[key]?.trim());
+
+function hostOf(url: string | undefined): string | null {
+  try {
+    return url ? new URL(url.trim()).host : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Connected when every setting is there, off when none is, and needs attention when only some are. */
+function bySettings(env: Env, keys: string[]): { state: IntegrationState; missing: string[] } {
+  const gaps = missing(env, keys);
+  if (gaps.length === 0) return { state: "connected", missing: [] };
+  return { state: gaps.length === keys.length ? "off" : "attention", missing: gaps };
+}
+
+const STATUS_LABEL: Record<IntegrationState, string> = {
+  connected: "Connected",
+  attention: "Needs attention",
+  off: "Not connected",
+};
+
+function partly(gaps: string[]): string {
+  return `Missing server setting${gaps.length > 1 ? "s" : ""}: ${gaps.join(", ")}`;
+}
+
+export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[] {
+  const gsc = bySettings(env, ["GOOGLE_SERVICE_ACCOUNT_KEY", "GSC_SITE_URL"]);
+  const ga4 = bySettings(env, ["GOOGLE_SERVICE_ACCOUNT_KEY", "GA4_PROPERTY_ID"]);
+  const teamwork = bySettings(env, ["TEAMWORK_BASE_URL", "TEAMWORK_API_KEY"]);
+
+  const teamworkHost = hostOf(env.TEAMWORK_BASE_URL);
+  const teamworkDetail =
+    teamwork.state !== "connected"
+      ? teamwork.state === "off" ? "Not connected yet" : partly(teamwork.missing)
+      : [teamworkHost, has(env, "TEAMWORK_WEBHOOK_TOKEN") ? "Two-way sync" : "Board moves not synced back yet"]
+          .filter(Boolean)
+          .join(" · ");
+
+  const formsOn = has(env, "FLUENT_FORMS_WEBHOOK_SECRET");
+  const emailOn = has(env, "RESEND_API_KEY");
+  const emailFrom = env.RESEND_FROM?.trim();
+
+  return [
+    {
+      id: "gsc",
+      name: "Google Search Console",
+      description: "Clicks, impressions and positions, and which pages Google has indexed",
+      showsIn: ["Search performance", "Site health"],
+      state: gsc.state,
+      statusLabel: STATUS_LABEL[gsc.state],
+      detail: gsc.state === "connected" ? env.GSC_SITE_URL!.trim() : gsc.state === "off" ? "Not connected yet" : partly(gsc.missing),
+      action: null,
+    },
+    {
+      id: "ga4",
+      name: "Google Analytics 4",
+      description: "Visits, channels and the events visitors trigger on the website",
+      showsIn: ["Overview", "Traffic", "Events", "Conversion"],
+      state: ga4.state,
+      statusLabel: STATUS_LABEL[ga4.state],
+      detail:
+        ga4.state === "connected"
+          ? `Property ${env.GA4_PROPERTY_ID!.trim().replace(/^properties\//, "")}`
+          : ga4.state === "off" ? "Not connected yet" : partly(ga4.missing),
+      action: null,
+    },
+    {
+      id: "teamwork",
+      name: "Teamwork",
+      description: "SEO tasks from the RLA SEO project, and a card on the Pipeline board for every lead",
+      showsIn: ["Tasks", "Leads"],
+      state: teamwork.state,
+      statusLabel: STATUS_LABEL[teamwork.state],
+      detail: teamworkDetail,
+      action: null,
+    },
+    {
+      id: "forms",
+      name: "Website forms",
+      description: "Every form sent from the website through the Fluent Forms webhook",
+      showsIn: ["Submissions", "Leads"],
+      state: formsOn ? "connected" : "off",
+      statusLabel: STATUS_LABEL[formsOn ? "connected" : "off"],
+      detail: !formsOn
+        ? "Not receiving forms"
+        : facts.lastSubmissionAt
+          ? `Last form received ${formatDate(facts.lastSubmissionAt)}`
+          : "No forms received yet",
+      action: null,
+    },
+    quickBooksSource(env, facts),
+    {
+      id: "email",
+      name: "Email (Resend)",
+      description: "Sends team invitations and new-lead emails",
+      showsIn: ["Settings", "Notifications"],
+      state: emailOn ? "connected" : "off",
+      statusLabel: STATUS_LABEL[emailOn ? "connected" : "off"],
+      detail: emailOn ? `Sends as ${emailFrom ? emailFrom : "the default sender"}` : "Emails are not sent",
+      action: null,
+    },
+  ];
+}
+
+function quickBooksSource(env: Env, facts: IntegrationFacts): DataSource {
+  const base = {
+    id: "quickbooks" as const,
+    name: "QuickBooks Online",
+    description: "Payments, sales receipts and open invoices, matched to leads",
+    showsIn: ["Revenue"],
+  };
+  const keys = bySettings(env, ["QUICKBOOKS_CLIENT_ID", "QUICKBOOKS_CLIENT_SECRET"]);
+  if (keys.state !== "connected") {
+    return {
+      ...base,
+      state: keys.state,
+      statusLabel: STATUS_LABEL[keys.state],
+      detail: keys.state === "off" ? "Intuit app keys are not set on the server" : partly(keys.missing),
+      action: null,
+    };
+  }
+  const connection = facts.quickbooks;
+  const manage = (label: string, href: string) => (facts.canManage ? { label, href } : null);
+  if (!connection) {
+    return { ...base, state: "off", statusLabel: STATUS_LABEL.off, detail: "Not connected yet", action: manage("Connect", "/quickbooks/connect") };
+  }
+  const company = connection.companyName ?? `Company ${connection.realmId}`;
+  const where = connection.environment === "sandbox" ? `${company} · Sandbox` : company;
+  if (Date.parse(connection.refreshExpiresAt) <= facts.now) {
+    return {
+      ...base,
+      state: "attention",
+      statusLabel: "Reconnect needed",
+      detail: `${where} · access expired`,
+      action: manage("Reconnect", "/quickbooks/connect"),
+    };
+  }
+  return { ...base, state: "connected", statusLabel: STATUS_LABEL.connected, detail: where, action: manage("Disconnect", "/quickbooks/disconnect") };
+}
+
+function runStatus(run: LatestRun | null, facts: IntegrationFacts, staleRunMs = facts.staleRunMs): Pick<ManagedTool, "tone" | "statusLabel" | "detail"> {
+  if (!run) return { tone: "neutral", statusLabel: "Not run yet", detail: "Waiting for the first scheduled run" };
+  const when = formatDate(run.finishedAt ?? run.startedAt);
+  if (run.status === "ok") return { tone: "good", statusLabel: "Active", detail: `Last run ${when}` };
+  if (run.status === "running" && facts.now - Date.parse(run.startedAt) < staleRunMs) {
+    return { tone: "info", statusLabel: "Running", detail: `Started ${when}` };
+  }
+  return { tone: "critical", statusLabel: "Failed", detail: `Last run failed ${when}` };
+}
+
+export function buildManagedTools(env: Env, facts: IntegrationFacts): ManagedTool[] {
+  const notSetUp = (detail: string) => ({ tone: "neutral" as const, statusLabel: "Not set up", detail });
+  const googleOn = has(env, "GOOGLE_SERVICE_ACCOUNT_KEY", "GSC_SITE_URL");
+  return [
+    {
+      id: "google-sign-in",
+      name: "Google sign-in",
+      description: "Everyone with access signs in with their Google account",
+      showsIn: "Sign-in",
+      ...(has(env, "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
+        ? { tone: "good" as const, statusLabel: "Active", detail: "Google accounts only" }
+        : notSetUp("Google sign-in keys are not set")),
+    },
+    {
+      id: "speed",
+      name: "Speed test (PageSpeed Insights)",
+      description: "Tests mobile speed and Core Web Vitals every day",
+      showsIn: "Site health",
+      ...(has(env, "PAGESPEED_API_KEY") ? runStatus(facts.runs.speed, facts) : notSetUp("PageSpeed key is not set")),
+    },
+    {
+      id: "indexing",
+      name: "Indexing check",
+      description: "Asks Search Console whether each sitemap page is indexed, every day",
+      showsIn: "Site health",
+      ...(googleOn ? runStatus(facts.runs.indexing, facts) : notSetUp("Needs Search Console")),
+    },
+    {
+      id: "crawl",
+      name: "Weekly site check",
+      description: "Crawls the site every Monday for broken links and on-page issues",
+      showsIn: "Site health",
+      ...runStatus(facts.runs.crawl, facts),
+    },
+    {
+      id: "ai-visibility",
+      name: "AI visibility check (DataForSEO)",
+      description: "Asks the buyer questions in ChatGPT, Perplexity, Claude, Gemini and Google AI Mode every Monday",
+      showsIn: "AI visibility",
+      ...(has(env, "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD")
+        ? runStatus(facts.runs.aiVisibility, facts, facts.aiStaleRunMs)
+        : notSetUp("DataForSEO login is not set")),
+    },
+  ];
+}
