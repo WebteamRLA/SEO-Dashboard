@@ -11,6 +11,7 @@ import {
   Inbox,
   Map,
   Settings,
+  Sparkles,
   SquareCheck,
   TrendingUp,
   type LucideIcon,
@@ -65,6 +66,14 @@ export const NAVIGATION: NavGroup[] = [
     icon: TrendingUp,
     section: "results",
     items: [{ label: "Search Performance", href: "/traffic-seo/search-performance", periodScoped: true }],
+  },
+  {
+    id: "ai-visibility",
+    label: "AI visibility",
+    icon: Sparkles,
+    section: "results",
+    // Whether AI tools recommend the agency (weekly DataForSEO check) and visits they send (GA4).
+    items: [{ label: "AI visibility", href: "/ai-visibility", periodScoped: true }],
   },
   {
     id: "traffic",
@@ -172,6 +181,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Team & Access", tabLabel: "Team", href: "/settings/team" },
       { label: "Notifications", href: "/settings/notifications" },
       { label: "Conversion", href: "/settings/conversion" },
+      { label: "AI visibility", href: "/settings/ai-visibility" },
       { label: "Delivery Roadmap", tabLabel: "Delivery roadmap", href: "/settings/delivery-roadmap" },
     ],
   },

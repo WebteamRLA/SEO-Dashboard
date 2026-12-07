@@ -37,6 +37,7 @@ import {
 } from "./reports";
 import { parseTrafficOverview, trafficOverviewRequests, type TrafficOverview } from "./traffic-overview";
 import { eventListRequest, eventsRequest, parseEvents, type EventsData } from "./events";
+import { aiVisitsRequest, parseAiVisits, type AiVisits } from "./ai-visits";
 
 export class GoogleRequestError extends Error {
   constructor(message: string) {
@@ -237,5 +238,14 @@ export async function fetchSocialTraffic(window: ReportWindow): Promise<SocialTr
   const property = getGa4PropertyId();
   return cached(`ga4-social|${property}|${window.current.from}|${window.current.to}`, async () =>
     parseSocial(await post("Google Analytics", ga4BatchUrl(property), socialRequest(window))),
+  );
+}
+
+/** Visits from AI assistants (ChatGPT, Perplexity...) by assistant, both periods, in one GA4 report. */
+export async function fetchAiVisits(window: ReportWindow): Promise<AiVisits> {
+  const property = getGa4PropertyId();
+  const url = `https://analyticsdata.googleapis.com/v1beta/properties/${property}:runReport`;
+  return cached(`ga4-ai-visits|${property}|${window.current.from}|${window.current.to}`, async () =>
+    parseAiVisits(await post("Google Analytics", url, aiVisitsRequest(window))),
   );
 }

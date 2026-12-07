@@ -358,3 +358,27 @@ model FormSubmission {
   @@index([isLead])
   @@map("form_submission")
 }
+
+/// One weekly AI visibility check: every buyer question asked of each AI tool
+/// (ChatGPT, Perplexity, Claude, Gemini, Google AI Mode) through DataForSEO.
+/// The result keeps a copy of the questions and competitors as they were, so
+/// later edits in Settings do not change past checks.
+model AiVisibilityRun {
+  /// Random UUID, set by the app.
+  id         String    @id
+  /// "running", "ok" or "error".
+  status     String    @default("running")
+  /// Plain-language reason when status is "error".
+  error      String?
+  /// AiCheckResult (src/lib/domain/ai-visibility.ts): who each answer named and which pages it cited.
+  result     Json?
+  /// AnswerExcerpts: the start of each answer, kept apart so pages that read many checks stay light.
+  excerpts   Json?
+  /// What DataForSEO charged for the check, in USD.
+  cost       Float?
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([startedAt])
+  @@map("ai_visibility_run")
+}

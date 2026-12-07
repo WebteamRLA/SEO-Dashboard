@@ -12,10 +12,13 @@ import {
   fetchTrafficOverview,
   fetchTrafficTotals,
   fetchEventList,
+  fetchAiVisits,
   type SearchBreakdown,
 } from "@/server/google/client";
 import type { TrafficOverview } from "@/server/google/traffic-overview";
 import type { EventsData } from "@/server/google/events";
+import type { AiVisits } from "@/server/google/ai-visits";
+export type { AiVisits, AiVisitTool } from "@/server/google/ai-visits";
 export type { EventsData, SiteEvent, EventCounts, KeyEventDay, KeyEventPage } from "@/server/google/events";
 export type {
   TrafficChannel,
@@ -210,4 +213,15 @@ export async function getSocialTraffic(
   const window = reportWindow(range, today);
   if (!window) return { window, social: EMPTY };
   return { window, social: await load(() => fetchSocialTraffic(window)) };
+}
+
+/** GA4 visits from AI assistants, by assistant, for the AI visibility page. */
+export async function getAiVisits(
+  range: DateRange,
+  today: ISODate,
+): Promise<{ window: ReportWindow | null; visits: SourceResult<AiVisits> }> {
+  await requireSessionUser();
+  const window = reportWindow(range, today);
+  if (!window) return { window, visits: EMPTY };
+  return { window, visits: await load(() => fetchAiVisits(window)) };
 }
