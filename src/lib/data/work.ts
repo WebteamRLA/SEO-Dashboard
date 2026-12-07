@@ -31,7 +31,7 @@ export interface WorkTrackerData {
 export async function getWorkTrackerData(): Promise<WorkTrackerData> {
   await requireSessionUser();
   const { response, projectName } = await fetchSeoProjectTasks();
-  return mapTeamworkTasks(response.tasks, response.included, projectName, getTeamworkConfig().baseUrl);
+  return mapTeamworkTasks(response.tasks, response.included, projectName, (await getTeamworkConfig()).baseUrl);
 }
 
 /** Roadmap items with status and progress derived from their linked tasks. */

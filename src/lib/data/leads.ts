@@ -4,7 +4,7 @@ import { addDays } from "@/lib/date-range";
 import { submissionToLead } from "@/lib/domain/submission-lead";
 import type { ISODate, Lead } from "@/lib/types";
 import { describeError } from "@/server/log";
-import { teamworkCardLeads, teamworkCardUrl } from "@/server/teamwork/lead-cards";
+import { teamworkCardLeads, teamworkCardUrl, teamworkSite } from "@/server/teamwork/lead-cards";
 import { getSubmissions } from "./submissions";
 
 /**
@@ -15,19 +15,20 @@ import { getSubmissions } from "./submissions";
 
 /** All leads, newest first. Shared by everything that renders in one request. Requires a signed-in user. */
 export const getLeads = cache(async (): Promise<Lead[]> => {
-  const [submissions, cards] = await Promise.all([
+  const [submissions, cards, site] = await Promise.all([
     getSubmissions({ leadsOnly: true }),
     teamworkCardLeads().catch((error: unknown) => {
       // Teamwork down or unset: the website leads still show.
       console.warn("Teamwork cards not read:", describeError(error));
       return [] as Lead[];
     }),
+    teamworkSite(),
   ]);
   const website = submissions
     .filter((submission) => !submission.spam)
     .map((submission) => {
       const lead = submissionToLead(submission);
-      if (lead.submission?.teamworkTaskId) lead.submission.teamworkUrl = teamworkCardUrl(lead.submission.teamworkTaskId);
+      if (lead.submission?.teamworkTaskId) lead.submission.teamworkUrl = teamworkCardUrl(site, lead.submission.teamworkTaskId);
       return lead;
     });
   return [...website, ...cards].sort((a, b) => (b.submittedAt ?? "").localeCompare(a.submittedAt ?? ""));

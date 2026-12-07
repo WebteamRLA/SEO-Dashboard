@@ -112,7 +112,7 @@ async function loadSetup(config: TeamworkConfig): Promise<BoardSetup> {
 }
 
 function setup(config: TeamworkConfig) {
-  return setupCache(config.pipelineProjectId, () => loadSetup(config));
+  return setupCache(`${config.baseUrl}|${config.pipelineProjectId}`, () => loadSetup(config));
 }
 
 async function loadBoard(config: TeamworkConfig): Promise<BoardSnapshot> {
@@ -146,15 +146,19 @@ async function loadBoard(config: TeamworkConfig): Promise<BoardSnapshot> {
   return { tasks, stages, loadedAt: Date.now() };
 }
 
+/** The Teamwork site cards link to, or null when Teamwork is not connected. */
+export async function teamworkSite(): Promise<string | null> {
+  return (await getTeamworkConfig().catch(() => null))?.baseUrl ?? null;
+}
+
 /** The card's page in Teamwork. */
-export function teamworkCardUrl(taskId: number): string | null {
-  const base = process.env.TEAMWORK_BASE_URL?.trim().replace(/\/$/, "");
-  return base ? `${base}/app/tasks/${taskId}` : null;
+export function teamworkCardUrl(site: string | null, taskId: number): string | null {
+  return site ? `${site}/app/tasks/${taskId}` : null;
 }
 
 /** Creates the lead's card in Teamwork's Backlog, tagged by source. Returns the card's id. */
 export async function createLeadCard(lead: Lead): Promise<number> {
-  const config = getTeamworkConfig();
+  const config = await getTeamworkConfig();
   const { tasklistId, tags } = await setup(config);
   const tagName = SOURCE_TAG[lead.attribution.source];
   const tagId = tagName ? tags.get(tagName.toLowerCase()) : undefined;
@@ -189,7 +193,7 @@ const recentMoves = new Map<number, { columnId: string; at: number }>();
 
 /** Moves the card to the column of the same name in Teamwork. */
 export async function moveLeadCard(taskId: number, columnId: string): Promise<void> {
-  const config = getTeamworkConfig();
+  const config = await getTeamworkConfig();
   const { workflowId, stages } = await setup(config);
   const stageId = stageIdForColumn(columnId, stages);
   if (stageId === null) {
@@ -218,7 +222,7 @@ export async function moveLeadCard(taskId: number, columnId: string): Promise<vo
 
 /** Deletes the card. Teamwork keeps deleted tasks in its trash for a while. A card already gone counts as deleted. */
 export async function deleteLeadCard(taskId: number): Promise<void> {
-  const config = getTeamworkConfig();
+  const config = await getTeamworkConfig();
   try {
     await teamworkRequest(config, "DELETE", `/projects/api/v3/tasks/${taskId}.json`);
   } catch (error) {
@@ -237,8 +241,8 @@ const MOVE_GRACE_MS = 5_000;
  * webhook updated after that read. Returns how many leads moved.
  */
 export async function pullLeadColumns(): Promise<number> {
-  const config = getTeamworkConfig();
-  const board = await boardCache(config.pipelineProjectId, () => loadBoard(config));
+  const config = await getTeamworkConfig();
+  const board = await boardCache(`${config.baseUrl}|${config.pipelineProjectId}`, () => loadBoard(config));
   const db = createDb();
   try {
     const rows = await db.formSubmission.findMany({
@@ -279,7 +283,7 @@ export async function pullLeadCard(taskId: number): Promise<boolean> {
       select: { id: true, isLead: true, leadColumn: true, leadMovedAt: true },
     });
     if (!row?.isLead) return false;
-    const config = getTeamworkConfig();
+    const config = await getTeamworkConfig();
     const [{ stages, workflowId }, response] = await Promise.all([
       setup(config),
       teamworkRequest<{ task?: TasksResponse["tasks"][number] }>(
@@ -348,8 +352,8 @@ async function handMadeCards(board: BoardSnapshot): Promise<BoardTask[]> {
  * moved both ways like them. Read live from Teamwork; nothing is stored.
  */
 export async function teamworkCardLeads(): Promise<Lead[]> {
-  const config = getTeamworkConfig();
-  const board = await boardCache(config.pipelineProjectId, () => loadBoard(config));
+  const config = await getTeamworkConfig();
+  const board = await boardCache(`${config.baseUrl}|${config.pipelineProjectId}`, () => loadBoard(config));
   const cards = await handMadeCards(board);
   return cards.flatMap((task) => {
     let columnId = columnIdForStage(task.stageId, board.stages);
@@ -368,14 +372,14 @@ export async function teamworkCardLeads(): Promise<Lead[]> {
       dueDate: task.dueDate,
       columnId,
     };
-    return [teamworkCardToLead(card, teamworkCardUrl(task.id))];
+    return [teamworkCardToLead(card, teamworkCardUrl(config.baseUrl, task.id))];
   });
 }
 
 /** A fingerprint of the hand-made cards: changes when one is added, moved, renamed or closed in Teamwork. */
 async function teamworkCardsVersion(): Promise<string> {
-  const config = getTeamworkConfig();
-  const board = await boardCache(config.pipelineProjectId, () => loadBoard(config));
+  const config = await getTeamworkConfig();
+  const board = await boardCache(`${config.baseUrl}|${config.pipelineProjectId}`, () => loadBoard(config));
   const hash = createHash("sha256");
   for (const task of [...board.tasks.values()].sort((a, b) => a.id - b.id)) {
     hash.update(`${task.id}:${task.stageId}:${task.status}:${task.updatedAt ?? ""}|`);

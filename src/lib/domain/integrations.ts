@@ -9,6 +9,7 @@
  * either, none of them secret.
  */
 import { GOOGLE_SOURCES, type GoogleConnection, type GoogleSourceId } from "@/lib/domain/google-sources";
+import type { TeamworkConnectionView } from "@/lib/domain/teamwork-site";
 import { formatDate } from "@/lib/format";
 import type { ISODateTime, StatusTone } from "@/lib/types";
 
@@ -17,7 +18,11 @@ export type IntegrationState = "connected" | "attention" | "off";
 /** A button on a card: a link, or a Google source's Disconnect (confirmed, then a server action). */
 export type IntegrationAction =
   | { kind: "link"; label: string; href: string }
-  | { kind: "disconnect-google"; label: string; source: GoogleSourceId };
+  | { kind: "disconnect-google"; label: string; source: GoogleSourceId }
+  | { kind: "disconnect-teamwork"; label: string };
+
+/** Where admins change the Teamwork connection. */
+export const TEAMWORK_SETTINGS = "/settings/integrations/teamwork";
 
 /** A tool that feeds the dashboard: shown as a card. */
 export interface DataSource {
@@ -64,8 +69,10 @@ export interface IntegrationFacts {
   } | null;
   /** Search Console and GA4 as set on this page; null when nothing is saved and the server settings apply. */
   google: Record<GoogleSourceId, GoogleConnection | null>;
+  /** Teamwork as set on this page; null when nothing is saved and the server settings apply. */
+  teamwork: TeamworkConnectionView | null;
   runs: Record<"speed" | "indexing" | "crawl" | "aiVisibility", LatestRun | null>;
-  /** Admins connect and disconnect QuickBooks, Search Console and GA4. */
+  /** Admins connect and disconnect QuickBooks, Search Console, GA4 and Teamwork. */
   canManage: boolean;
   now: number;
   /** A run still "running" after this long died with its function. */
@@ -192,17 +199,70 @@ function googleSource(env: Env, facts: IntegrationFacts, source: GoogleSourceId)
   };
 }
 
+/**
+ * Teamwork: a site and API key an admin connected here, switched off here,
+ * or (nothing saved) the site and key in the server settings.
+ */
+function teamworkSource(env: Env, facts: IntegrationFacts): DataSource {
+  const base = {
+    id: "teamwork" as const,
+    name: "Teamwork",
+    description: "SEO tasks from the SEO project, and a card on the Pipeline board for every lead",
+    showsIn: ["Tasks", "Leads"],
+  };
+  const admin = facts.canManage;
+  const link = (label: string): IntegrationAction[] => (admin ? [{ kind: "link", label, href: TEAMWORK_SETTINGS }] : []);
+  const disconnect: IntegrationAction[] = admin ? [{ kind: "disconnect-teamwork", label: "Disconnect" }] : [];
+  const note = admin ? SERVER_NOTE : ADMIN_NOTE;
+  const sync = has(env, "TEAMWORK_WEBHOOK_TOKEN") ? "Two-way sync" : "Board moves not synced back yet";
+  const connection = facts.teamwork;
+
+  if (connection?.mode === "off") {
+    return {
+      ...base,
+      state: "off",
+      statusLabel: "Disconnected",
+      detail: `Disconnected ${formatDate(connection.changedAt)} by ${connection.changedBy}`,
+      actions: link("Connect"),
+      note,
+    };
+  }
+  if (connection?.mode === "account") {
+    const host = hostOf(connection.baseUrl) ?? connection.baseUrl;
+    if (!connection.seoProject || !connection.pipelineProject) {
+      return {
+        ...base,
+        state: "attention",
+        statusLabel: "Choose projects",
+        detail: `${host} · projects not chosen yet`,
+        actions: [...link("Choose projects"), ...disconnect],
+        note,
+      };
+    }
+    return {
+      ...base,
+      state: "connected",
+      statusLabel: STATUS_LABEL.connected,
+      detail: [host, connection.person, sync].filter(Boolean).join(" · "),
+      actions: [...link("Change"), ...disconnect],
+      note,
+    };
+  }
+  const settings = bySettings(env, ["TEAMWORK_BASE_URL", "TEAMWORK_API_KEY"]);
+  return {
+    ...base,
+    state: settings.state,
+    statusLabel: STATUS_LABEL[settings.state],
+    detail:
+      settings.state !== "connected"
+        ? settings.state === "off" ? "Not connected yet" : partly(settings.missing)
+        : [hostOf(env.TEAMWORK_BASE_URL), sync].filter(Boolean).join(" · "),
+    actions: settings.state === "connected" ? [...link("Change"), ...disconnect] : link("Connect"),
+    note,
+  };
+}
+
 export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[] {
-  const teamwork = bySettings(env, ["TEAMWORK_BASE_URL", "TEAMWORK_API_KEY"]);
-
-  const teamworkHost = hostOf(env.TEAMWORK_BASE_URL);
-  const teamworkDetail =
-    teamwork.state !== "connected"
-      ? teamwork.state === "off" ? "Not connected yet" : partly(teamwork.missing)
-      : [teamworkHost, has(env, "TEAMWORK_WEBHOOK_TOKEN") ? "Two-way sync" : "Board moves not synced back yet"]
-          .filter(Boolean)
-          .join(" · ");
-
   const formsOn = has(env, "FLUENT_FORMS_WEBHOOK_SECRET");
   const emailOn = has(env, "RESEND_API_KEY");
   const emailFrom = env.RESEND_FROM?.trim();
@@ -210,17 +270,7 @@ export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[
   return [
     googleSource(env, facts, "search-console"),
     googleSource(env, facts, "analytics"),
-    {
-      id: "teamwork",
-      name: "Teamwork",
-      description: "SEO tasks from the RLA SEO project, and a card on the Pipeline board for every lead",
-      showsIn: ["Tasks", "Leads"],
-      state: teamwork.state,
-      statusLabel: STATUS_LABEL[teamwork.state],
-      detail: teamworkDetail,
-      actions: [],
-      note: SERVER_NOTE,
-    },
+    teamworkSource(env, facts),
     {
       id: "forms",
       name: "Website forms",

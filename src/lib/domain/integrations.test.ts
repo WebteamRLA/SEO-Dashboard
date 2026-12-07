@@ -7,6 +7,7 @@ const facts = (overrides: Partial<IntegrationFacts> = {}): IntegrationFacts => (
   lastSubmissionAt: null,
   quickbooks: null,
   google: { "search-console": null, analytics: null },
+  teamwork: null,
   runs: { speed: null, indexing: null, crawl: null, aiVisibility: null },
   canManage: true,
   now: NOW,
@@ -33,8 +34,8 @@ describe("buildDataSources", () => {
   it("shows everything as not connected with no settings", () => {
     const sources = buildDataSources({}, facts());
     expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off", "off"]);
-    // Search Console and GA4 can be connected from the dashboard without server keys.
-    expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4"]);
+    // Search Console, GA4 and Teamwork can be connected from the dashboard without server keys.
+    expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4", "teamwork"]);
     expect(buildDataSources({}, facts({ canManage: false })).every((s) => s.actions.length === 0)).toBe(true);
   });
 
@@ -51,6 +52,42 @@ describe("buildDataSources", () => {
     const sources = byId({ GSC_SITE_URL: "sc-domain:example.com" });
     expect(sources.gsc!.state).toBe("attention");
     expect(sources.gsc!.detail).toBe("Missing server setting: GOOGLE_SERVICE_ACCOUNT_KEY");
+  });
+
+  it("follows the Teamwork connection set on the dashboard", () => {
+    const disconnect = { kind: "disconnect-teamwork", label: "Disconnect" };
+    const change = (label: string) => ({ kind: "link", label, href: "/settings/integrations/teamwork" });
+
+    // Server settings only.
+    expect(byId(FULL_ENV).teamwork!.actions).toEqual([change("Change"), disconnect]);
+    expect(byId({}).teamwork!.actions).toEqual([change("Connect")]);
+
+    const account = {
+      mode: "account" as const,
+      baseUrl: "https://other.teamwork.com",
+      person: "Sam Lee",
+      seoProject: { id: "1", name: "SEO" },
+      pipelineProject: { id: "2", name: "Pipeline" },
+      connectedAt: "2026-12-01T00:00:00Z",
+      connectedBy: "Admin",
+    };
+    const connected = byId({}, facts({ teamwork: account })).teamwork!;
+    expect(connected.state).toBe("connected");
+    expect(connected.detail).toBe("other.teamwork.com · Sam Lee · Board moves not synced back yet");
+    expect(connected.actions).toEqual([change("Change"), disconnect]);
+
+    const choosing = byId(FULL_ENV, facts({ teamwork: { ...account, pipelineProject: null } })).teamwork!;
+    expect(choosing.state).toBe("attention");
+    expect(choosing.statusLabel).toBe("Choose projects");
+    expect(choosing.actions).toEqual([change("Choose projects"), disconnect]);
+
+    // Disconnected stays off even with server keys.
+    const off = byId(FULL_ENV, facts({ teamwork: { mode: "off", changedAt: "2026-12-02T00:00:00Z", changedBy: "Admin" } })).teamwork!;
+    expect(off.state).toBe("off");
+    expect(off.statusLabel).toBe("Disconnected");
+    expect(off.actions).toEqual([change("Connect")]);
+
+    expect(byId(FULL_ENV, facts({ canManage: false, teamwork: account })).teamwork!.actions).toEqual([]);
   });
 
   it("offers admins QuickBooks connect, disconnect and reconnect", () => {

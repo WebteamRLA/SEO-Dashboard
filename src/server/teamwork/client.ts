@@ -73,8 +73,8 @@ export async function fetchSeoProjectTasks(): Promise<{
   response: TeamworkTasksResponse;
   projectName: string;
 }> {
-  const config = getTeamworkConfig();
-  return tasksCache(config.projectId, async () => {
+  const config = await getTeamworkConfig();
+  return tasksCache(`${config.baseUrl}|${config.projectId}`, async () => {
     const [tasks, project] = await Promise.all([
       get<TeamworkTasksResponse>(
         config,

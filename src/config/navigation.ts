@@ -192,6 +192,7 @@ export const NAVIGATION: NavGroup[] = [
 export const DETAIL_LABELS: Record<string, string> = {
   "/settings/integrations/search-console": "Search Console",
   "/settings/integrations/google-analytics": "Google Analytics",
+  "/settings/integrations/teamwork": "Teamwork",
 };
 
 export interface ActiveNav {

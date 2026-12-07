@@ -5,6 +5,7 @@ import { StatusBadge } from "@/components/data/status-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DisconnectGoogleSource } from "@/features/settings/google-connection-controls";
+import { DisconnectTeamwork } from "@/features/settings/teamwork-connection-controls";
 import type { DataSource, IntegrationAction, IntegrationState, ManagedTool } from "@/lib/domain/integrations";
 import type { StatusTone } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,7 @@ function SourceIcon({ id }: { id: DataSource["id"] }) {
 
 function ActionButton({ action, source }: { action: IntegrationAction; source: DataSource }) {
   if (action.kind === "disconnect-google") return <DisconnectGoogleSource source={action.source} label={action.label} />;
+  if (action.kind === "disconnect-teamwork") return <DisconnectTeamwork label={action.label} />;
   const quiet = action.label === "Disconnect";
   return (
     <Link
@@ -104,7 +106,7 @@ export function Integrations({ sources, managed }: { sources: DataSource[]; mana
       <Panel
         id="data-sources"
         title="Data sources"
-        description="The tools this dashboard reads from and sends through. Keys live in the server settings; Search Console, Google Analytics and QuickBooks can be connected from here."
+        description="The tools this dashboard reads from and sends through. Keys live in the server settings; Search Console, Google Analytics, Teamwork and QuickBooks can be connected from here."
         actions={
           <span className="text-[13px] text-ink-quiet">
             {connected} of {sources.length} connected

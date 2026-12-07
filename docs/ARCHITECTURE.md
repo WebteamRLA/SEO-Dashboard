@@ -77,6 +77,17 @@ The topbar `DateRangeFilter` appears on routes marked `periodScoped` in `config/
 kept. Leads count by submission date, tasks by completion date (open tasks by due date), and monthly
 data, such as roadmap items and the sample traffic figures, by the months the period touches.
 
+## Teamwork connection
+
+The Teamwork site, API key and the two projects (SEO for the Work tracker, Pipeline for leads) come
+from `getTeamworkConfig()` in `server/teamwork/config.ts`. An admin can set them on
+Settings › Integration › Teamwork: the key is checked with Teamwork first, then stored encrypted in
+`application_setting` ("teamwork.connection"), and the projects are chosen from the site's list.
+With nothing saved there, the `TEAMWORK_*` server settings apply. Disconnecting saves an "off" row,
+so the server settings do not take over until an admin chooses "Use the server settings". Only
+`*.teamwork.com` addresses over https are accepted, so a key is never sent elsewhere. The webhook
+that syncs board moves back still uses `TEAMWORK_WEBHOOK_TOKEN`.
+
 ## Lead state
 
 Leads come from Courtney's Teamwork project "Pipeline - Business Development" (id 761381, override
