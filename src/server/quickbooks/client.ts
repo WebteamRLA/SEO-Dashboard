@@ -5,10 +5,15 @@ import type { ISODate } from "@/lib/types";
 import { createSwrCache } from "@/server/cache/swr";
 import { getQuickBooksConfig } from "./config";
 import { accessFor } from "./connection";
+import { QuickBooksAuthError } from "./oauth";
 
 /** Read-only calls to the QuickBooks Online Accounting API. */
 
-export class QuickBooksRequestError extends Error {}
+export class QuickBooksRequestError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
 
 const MINOR_VERSION = "75";
 const TIMEOUT_MS = 15_000;
@@ -33,7 +38,7 @@ async function get<T>(path: string): Promise<T> {
   const json = (await response.json().catch(() => null)) as (T & { Fault?: { Error?: { Message?: string; Detail?: string }[] } }) | null;
   if (!response.ok || !json) {
     const fault = json?.Fault?.Error?.[0];
-    throw new QuickBooksRequestError(`QuickBooks returned ${response.status}${fault?.Message ? `: ${fault.Message}` : ""}.`);
+    throw new QuickBooksRequestError(`QuickBooks returned ${response.status}${fault?.Message ? `: ${fault.Message}` : ""}.`, response.status);
   }
   return json;
 }
@@ -113,6 +118,25 @@ export async function fetchCompanyName(): Promise<string | null> {
   const { realmId } = await accessFor();
   const json = await get<{ CompanyInfo?: { CompanyName?: string } }>(`/companyinfo/${realmId}`).catch(() => null);
   return json?.CompanyInfo?.CompanyName ?? null;
+}
+
+/**
+ * Whether Intuit still accepts the stored connection: "rejected" when it was
+ * disconnected inside QuickBooks or its refresh token expired, "unreachable"
+ * when Intuit could not be asked right now. Reads only the company record.
+ */
+export type QuickBooksAccess = "active" | "rejected" | "unreachable";
+
+export async function checkQuickBooksAccess(): Promise<QuickBooksAccess> {
+  try {
+    const { realmId } = await accessFor();
+    await get(`/companyinfo/${realmId}`);
+    return "active";
+  } catch (error) {
+    if (error instanceof QuickBooksAuthError && error.rejected) return "rejected";
+    if (error instanceof QuickBooksRequestError && error.status === 401) return "rejected";
+    return "unreachable";
+  }
 }
 
 /** After connecting or disconnecting, the next page load reads QuickBooks again. */

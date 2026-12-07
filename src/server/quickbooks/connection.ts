@@ -104,16 +104,35 @@ export async function saveConnection(input: {
   }
 }
 
-/** Forgets the connection and tells Intuit, so the books are no longer reachable from here. */
-export async function deleteConnection(): Promise<void> {
-  const stored = await read();
+/**
+ * Forgets the connection and tells Intuit to cancel its tokens. Runs under the
+ * same lock as a token refresh, so a refresh in flight finishes first and the
+ * newest refresh token is the one revoked. Returns null when nothing was
+ * connected, otherwise whether Intuit confirmed the revocation.
+ */
+export async function deleteConnection(): Promise<{ revoked: boolean } | null> {
   const db = createDb();
+  let stored: StoredConnection | null;
   try {
-    await db.applicationSetting.deleteMany({ where: { key: SETTING } });
+    stored = await db.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT 1 AS locked FROM (SELECT pg_advisory_xact_lock(hashtext('quickbooks:refresh'))) AS lock`;
+        const row = await tx.applicationSetting.findUnique({ where: { key: SETTING } });
+        await tx.applicationSetting.deleteMany({ where: { key: SETTING } });
+        return row ? parse(row.value) : null;
+      },
+      { timeout: 20_000 },
+    );
   } finally {
     await releaseDb(db);
   }
-  if (stored) await revokeToken(getQuickBooksConfig(), unseal(stored.refresh)).catch(() => undefined);
+  if (!stored) return null;
+  try {
+    return { revoked: await revokeToken(getQuickBooksConfig(), unseal(stored.refresh)) };
+  } catch {
+    // Keys removed or the encryption secret changed: the local copy is gone either way.
+    return { revoked: false };
+  }
 }
 
 /** An access token is good for an hour; one with less than this left is refreshed first. */

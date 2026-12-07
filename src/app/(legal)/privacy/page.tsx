@@ -187,15 +187,16 @@ const sections: LegalSection[] = [
         <h3>QuickBooks</h3>
         <ul>
           <li>
-            <strong>Disconnecting in the Dashboard.</strong> An administrator can choose <em>Disconnect</em> on the Revenue page at any
-            time. The connection record and encrypted tokens are deleted from our database at once, the tokens are revoked at Intuit, and
+            <strong>Disconnecting in the Dashboard.</strong> An administrator can disconnect at any time on the{" "}
+            <Link href="/quickbooks/disconnect">QuickBooks disconnect page</Link> or the Revenue page. The connection record and encrypted tokens are deleted from our database at once, the tokens are revoked at Intuit, and
             the Dashboard immediately stops reading and showing QuickBooks data.
           </li>
           <li>
             <strong>Disconnecting in QuickBooks.</strong> You can also disconnect the Dashboard from the connected apps list in your
-            QuickBooks Online account. Intuit then revokes the tokens, and the Dashboard can no longer read your books. The revoked,
-            encrypted tokens remain in our database, unusable, until an administrator removes the connection in the Dashboard or connects
-            again, which replaces them. You can ask us to remove them sooner (see &ldquo;Your choices and rights&rdquo;).
+            QuickBooks Online account. Intuit then revokes the tokens, the Dashboard can no longer read your books, and Intuit sends you
+            to our disconnect page. The revoked, encrypted tokens remain in our database, unusable, until an administrator removes them
+            on that page or connects again, which replaces them. You can also ask us to remove them (see &ldquo;Your choices and
+            rights&rdquo;).
           </li>
           <li>
             <strong>Unused connections.</strong> If the Dashboard is not used for a long time, Intuit&rsquo;s refresh token expires (Intuit

@@ -36,7 +36,17 @@ export function QuickBooksOutcome() {
   return null;
 }
 
-export function DisconnectQuickBooks() {
+export function DisconnectQuickBooks({
+  label = "Disconnect",
+  size = "sm",
+  variant = "outline",
+  className,
+}: {
+  label?: string;
+  size?: "sm" | "lg";
+  variant?: "outline" | "destructive";
+  className?: string;
+} = {}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -48,14 +58,18 @@ export function DisconnectQuickBooks() {
         toast.error(result.error);
         return;
       }
-      toast.success("QuickBooks is disconnected. The dashboard can no longer read your books.");
+      if (result.revoked) toast.success("QuickBooks is disconnected and Intuit has cancelled the dashboard's access.");
+      else
+        toast.warning(
+          "QuickBooks is disconnected here, but Intuit did not confirm the cancellation (it may already be cancelled). If the dashboard still appears in QuickBooks' connected apps, remove it there.",
+        );
       router.refresh();
     });
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setConfirming(true)} disabled={pending}>
-        {pending ? "Disconnecting…" : "Disconnect"}
+      <Button variant={variant} size={size} className={className} onClick={() => setConfirming(true)} disabled={pending}>
+        {pending ? "Disconnecting…" : label}
       </Button>
       <ConfirmDialog
         open={confirming}

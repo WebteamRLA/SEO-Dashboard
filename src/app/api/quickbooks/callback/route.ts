@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { getSessionUser } from "@/server/auth/session";
 import { describeError } from "@/server/log";
 import { fetchCompanyName, forgetQuickBooksData } from "@/server/quickbooks/client";
-import { getQuickBooksConfig, STATE_COOKIE } from "@/server/quickbooks/config";
+import { getQuickBooksConfig, RETURN_COOKIE, RETURN_PATHS, STATE_COOKIE, toReturnKey } from "@/server/quickbooks/config";
 import { saveConnection } from "@/server/quickbooks/connection";
 import { exchangeCode } from "@/server/quickbooks/oauth";
 
@@ -17,11 +17,13 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const back = new URL("/revenue", request.url);
+  const jar = await cookies();
+  const back = new URL(RETURN_PATHS[toReturnKey(jar.get(RETURN_COOKIE)?.value)], request.url);
   const finish = (outcome: string) => {
     back.searchParams.set("quickbooks", outcome);
     const response = NextResponse.redirect(back);
     response.cookies.set(STATE_COOKIE, "", { path: "/api/quickbooks", maxAge: 0 });
+    response.cookies.set(RETURN_COOKIE, "", { path: "/api/quickbooks", maxAge: 0 });
     return response;
   };
 
@@ -30,7 +32,7 @@ export async function GET(request: Request) {
   if (user.role !== "admin") return finish("admins-only");
   if (url.searchParams.get("error")) return finish("refused");
 
-  const expected = (await cookies()).get(STATE_COOKIE)?.value ?? "";
+  const expected = jar.get(STATE_COOKIE)?.value ?? "";
   const state = url.searchParams.get("state") ?? "";
   const code = url.searchParams.get("code");
   const realmId = url.searchParams.get("realmId");

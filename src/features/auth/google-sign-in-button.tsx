@@ -17,7 +17,8 @@ function GoogleMark() {
   );
 }
 
-export function GoogleSignInButton({ disabled = false }: { disabled?: boolean }) {
+/** `callbackURL` must be a fixed path in this app, never one taken from the address bar. */
+export function GoogleSignInButton({ disabled = false, callbackURL = "/overview" }: { disabled?: boolean; callbackURL?: string }) {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -27,7 +28,7 @@ export function GoogleSignInButton({ disabled = false }: { disabled?: boolean })
     // On success the browser leaves for Google, so pending stays on.
     const { error } = await authClient.signIn.social({
       provider: "google",
-      callbackURL: "/overview",
+      callbackURL,
       errorCallbackURL: "/login",
     });
     if (error) {

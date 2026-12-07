@@ -8,7 +8,12 @@ const REVOKE_URL = "https://developer.api.intuit.com/v2/oauth2/tokens/revoke";
 const SCOPE = "com.intuit.quickbooks.accounting";
 const TIMEOUT_MS = 15_000;
 
-export class QuickBooksAuthError extends Error {}
+export class QuickBooksAuthError extends Error {
+  /** True when Intuit says the grant itself is gone (revoked in QuickBooks, or expired). */
+  constructor(message: string, readonly rejected = false) {
+    super(message);
+  }
+}
 
 export interface TokenSet {
   accessToken: string;
@@ -58,6 +63,7 @@ async function tokenCall(config: QuickBooksConfig, form: Record<string, string>)
       json?.error === "invalid_grant"
         ? "QuickBooks access has expired or was revoked. Connect QuickBooks again."
         : `Intuit refused the QuickBooks sign-in (${response.status}${json?.error ? ` ${json.error}` : ""}).`,
+      json?.error === "invalid_grant",
     );
   }
   const now = Date.now();
@@ -77,13 +83,17 @@ export function refreshTokens(config: QuickBooksConfig, refreshToken: string): P
   return tokenCall(config, { grant_type: "refresh_token", refresh_token: refreshToken });
 }
 
-/** Best effort: tells Intuit the dashboard no longer has access. */
-export async function revokeToken(config: QuickBooksConfig, token: string): Promise<void> {
-  await fetch(REVOKE_URL, {
+/**
+ * Tells Intuit to cancel the dashboard's access. Revoking the refresh token
+ * also revokes its access tokens. True only when Intuit confirms it.
+ */
+export async function revokeToken(config: QuickBooksConfig, token: string): Promise<boolean> {
+  const response = await fetch(REVOKE_URL, {
     method: "POST",
     headers: { Authorization: basic(config), Accept: "application/json", "Content-Type": "application/json" },
     body: JSON.stringify({ token }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
     cache: "no-store",
-  }).catch(() => undefined);
+  }).catch(() => null);
+  return response?.ok ?? false;
 }

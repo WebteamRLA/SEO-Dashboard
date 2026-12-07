@@ -12,6 +12,16 @@ export class QuickBooksConfigError extends Error {}
 /** The cookie that ties Intuit's answer to the browser that asked, so nobody else can finish the sign-in. */
 export const STATE_COOKIE = "qbo_oauth_state";
 
+/**
+ * Where the admin goes after Intuit: the Revenue page by default, or the
+ * QuickBooks connection page when the connection started there. Only these
+ * fixed keys are accepted, never a free-form address.
+ */
+export const RETURN_COOKIE = "qbo_oauth_return";
+export const RETURN_PATHS = { revenue: "/revenue", connect: "/quickbooks/connect" } as const;
+export type ReturnKey = keyof typeof RETURN_PATHS;
+export const toReturnKey = (value: string | null | undefined): ReturnKey => (value === "connect" ? "connect" : "revenue");
+
 export interface QuickBooksConfig {
   clientId: string;
   clientSecret: string;
