@@ -114,8 +114,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Revenue",
     icon: CircleDollarSign,
     section: "results",
-    phase: "P3",
-    items: [{ label: "Revenue Overview", href: "/revenue", phase: "P3", periodScoped: true }],
+    items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true }],
   },
   {
     id: "site-health",
