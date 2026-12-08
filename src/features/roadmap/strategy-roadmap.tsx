@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CheckCircle2, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
 import { EmptyState } from "@/components/data/empty-state";
 import { ExternalLink } from "@/components/data/external-link";
 import { MetricCard, MetricGrid } from "@/components/data/metric-card";
@@ -264,7 +264,69 @@ function DetailsButton({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenS
   );
 }
 
-/** A strategy as its name and initiatives; everything else is in the side panel. */
+/** A small label over a percentage and its meter: "Goal achieved 27%", "Task done 30%". */
+function LabelledPercent({
+  label,
+  meterLabel,
+  percent,
+  good,
+  empty,
+  className,
+}: {
+  label: string;
+  meterLabel: string;
+  percent: number | null;
+  good: boolean;
+  empty: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-col gap-1", className)}>
+      <span className="text-[11px] font-medium text-ink-quiet">{label}</span>
+      {percent === null ? (
+        <span className="text-xs text-ink-quiet">{empty}</span>
+      ) : (
+        <>
+          <span className={cn("text-[13px] leading-none font-semibold tabular-nums", good ? "text-tone-good-fg" : "text-tone-info-fg")}>
+            {formatNumber(percent)}%
+          </span>
+          <Meter label={meterLabel} percent={percent} tone={good ? "good" : "info"} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** How much of the strategy's KPI target is reached. */
+function AchievedBadge({ strategy, className }: { strategy: Strategy; className?: string }) {
+  const achieved = strategy.kpiTarget ? goalAchievement(strategy.kpiTarget, strategy.kpiCurrent) : null;
+  return (
+    <LabelledPercent
+      label="Goal achieved"
+      meterLabel={`${strategy.name}: goal achieved`}
+      percent={achieved}
+      good={(achieved ?? 0) >= 100}
+      empty={strategy.kpiTarget ? "Nothing recorded yet" : "No KPI set"}
+      className={className}
+    />
+  );
+}
+
+/** The strategy's progress in Teamwork. */
+function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?: string }) {
+  return (
+    <LabelledPercent
+      label="Task done"
+      meterLabel={`${strategy.name}: task done`}
+      percent={strategy.workProgress}
+      good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
+      empty="Not reported"
+      className={className}
+    />
+  );
+}
+
+/** A strategy as its name, initiatives, KPI achieved and work done; everything else is in the side panel. */
 function StrategyRow({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
   return (
     <li className="flex items-start gap-4 border-t border-line-soft py-3 pr-4 pl-8">
@@ -278,37 +340,86 @@ function StrategyRow({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStr
         </button>
         <InitiativeList strategy={strategy} />
       </div>
+      <AchievedBadge strategy={strategy} className="w-36 shrink-0 pt-0.5" />
+      <WorkDoneBadge strategy={strategy} className="w-28 shrink-0 pt-0.5" />
       <DetailsButton strategy={strategy} onOpen={onOpen} />
     </li>
   );
 }
 
 function GoalList({ goals, onOpen }: { goals: GoalGroup[]; onOpen: OpenStrategy }) {
+  // Goals start closed, so the list reads as a goal overview; a click opens one.
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (goal: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(goal)) next.delete(goal);
+      else next.add(goal);
+      return next;
+    });
+
   return (
     <div className="flex flex-col">
-      {goals.map((group) => (
-        <section key={group.goal} aria-label={group.goal} className="border-t-2 border-line first:border-t-0">
-          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 bg-tone-info-bg/30 px-5 py-3">
-            <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden />
-                <h3 className="text-[15px] font-semibold text-ink">{group.goal}</h3>
-                <Tag className="h-5 text-[11px]">{group.priority} goal</Tag>
+      {goals.map((group, index) => {
+        const expanded = open.has(group.goal);
+        const listId = `goal-strategies-${index}`;
+        return (
+          <section key={group.goal} aria-label={group.goal} className="border-t-2 border-line first:border-t-0">
+            <header
+              onClick={() => toggle(group.goal)}
+              className="flex cursor-pointer flex-wrap items-start justify-between gap-x-6 gap-y-2 bg-tone-info-bg/30 px-5 py-3 transition-colors duration-200 hover:bg-tone-info-bg/50"
+            >
+              <div className="flex min-w-0 flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-[15px] font-semibold text-ink">
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      aria-controls={listId}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        toggle(group.goal);
+                      }}
+                      className="flex items-center gap-2 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <ChevronDown
+                        className={cn(
+                          "size-4 shrink-0 text-ink-quiet transition-transform duration-300 ease-out motion-reduce:transition-none",
+                          expanded ? "" : "-rotate-90",
+                        )}
+                        aria-hidden
+                      />
+                      <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden />
+                      {group.goal}
+                    </button>
+                  </h3>
+                  <Tag className="h-5 text-[11px]">{group.priority} goal</Tag>
+                </div>
+                <span className="pl-12 text-xs text-ink-quiet">
+                  {group.strategies.length} {group.strategies.length === 1 ? "strategy" : "strategies"} · {group.initiatives.done} of{" "}
+                  {group.initiatives.total} {group.initiatives.total === 1 ? "initiative" : "initiatives"} done
+                </span>
               </div>
-              <span className="pl-6 text-xs text-ink-quiet">
-                {group.strategies.length} {group.strategies.length === 1 ? "strategy" : "strategies"} · {group.initiatives.done} of{" "}
-                {group.initiatives.total} {group.initiatives.total === 1 ? "initiative" : "initiatives"} done
-              </span>
+              <GoalProgressSummary group={group} />
+            </header>
+            {/* Animates height by moving the grid row between 0fr and 1fr; inert keeps closed rows out of tab order. */}
+            <div
+              id={listId}
+              inert={!expanded}
+              className={cn(
+                "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
+                expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+              )}
+            >
+              <ul className="min-h-0 overflow-hidden">
+                {group.strategies.map((strategy) => (
+                  <StrategyRow key={strategy.id} strategy={strategy} onOpen={onOpen} />
+                ))}
+              </ul>
             </div>
-            <GoalProgressSummary group={group} />
-          </header>
-          <ul>
-            {group.strategies.map((strategy) => (
-              <StrategyRow key={strategy.id} strategy={strategy} onOpen={onOpen} />
-            ))}
-          </ul>
-        </section>
-      ))}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -456,6 +567,10 @@ function StrategyCard({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenSt
         {strategy.name}
       </button>
       <InitiativeList strategy={strategy} />
+      <div className="grid grid-cols-2 gap-3">
+        <AchievedBadge strategy={strategy} />
+        <WorkDoneBadge strategy={strategy} />
+      </div>
       <div className="flex justify-end border-t border-line-soft pt-1.5">
         <DetailsButton strategy={strategy} onOpen={onOpen} />
       </div>
