@@ -35,7 +35,7 @@ function useActiveGroupId() {
   return findActiveNav(pathname)?.group.id;
 }
 
-const MAIN_SECTIONS: NavSection[] = ["main", "results", "work", "reports"];
+const MAIN_SECTIONS: NavSection[] = ["main", "performance", "outcomes", "management", "reports"];
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const activeId = useActiveGroupId();
@@ -52,7 +52,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             key={section}
             role={heading ? "group" : undefined}
             aria-labelledby={heading ? headingId : undefined}
-            className="flex flex-col gap-0.5"
+            className={cn("flex flex-col gap-0.5", section === "reports" && "border-t border-sidebar-border pt-4")}
           >
             {heading ? (
               <span id={headingId} className="flex h-6 items-center px-2.5 text-xs font-semibold tracking-[0.04em] text-ink-quiet uppercase">

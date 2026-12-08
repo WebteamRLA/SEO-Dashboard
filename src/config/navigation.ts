@@ -1,5 +1,4 @@
 import {
-  Activity,
   Bot,
   ChartNoAxesColumn,
   CircleDollarSign,
@@ -12,6 +11,7 @@ import {
   Map,
   Settings,
   Sparkles,
+  SquareActivity,
   SquareCheck,
   TrendingUp,
   type LucideIcon,
@@ -30,11 +30,12 @@ export interface NavItem {
 }
 
 /** The sidebar sections. The footer section is pinned to the bottom of the sidebar. */
-export type NavSection = "main" | "results" | "work" | "reports" | "footer";
+export type NavSection = "main" | "performance" | "outcomes" | "management" | "reports" | "footer";
 
 export const NAV_SECTION_LABEL: Partial<Record<NavSection, string>> = {
-  results: "Results",
-  work: "SEO work",
+  performance: "Performance",
+  outcomes: "Business outcomes",
+  management: "SEO management",
 };
 
 export interface NavGroup {
@@ -62,24 +63,24 @@ export const NAVIGATION: NavGroup[] = [
   },
   {
     id: "search",
-    label: "Search performance",
+    label: "Search Performance",
     icon: TrendingUp,
-    section: "results",
+    section: "performance",
     items: [{ label: "Search Performance", href: "/traffic-seo/search-performance", periodScoped: true }],
   },
   {
     id: "ai-visibility",
-    label: "AI visibility",
+    label: "AI Visibility",
     icon: Sparkles,
-    section: "results",
+    section: "performance",
     // Whether AI tools recommend the agency (weekly DataForSEO check) and visits they send (GA4).
     items: [{ label: "AI visibility", href: "/ai-visibility", periodScoped: true }],
   },
   {
     id: "traffic",
-    label: "Traffic",
+    label: "Organic Traffic",
     icon: ChartNoAxesColumn,
-    section: "results",
+    section: "performance",
     // One page, as in the design: no Visitors / Behavior / Social tabs.
     items: [{ label: "Traffic", href: "/traffic-seo", periodScoped: true }],
   },
@@ -87,15 +88,23 @@ export const NAVIGATION: NavGroup[] = [
     id: "events",
     label: "Events",
     icon: MousePointerClick,
-    section: "results",
+    section: "performance",
     // What visitors did on the site, from GA4: form submissions, clicks, video plays.
     items: [{ label: "Events", href: "/events", periodScoped: true }],
   },
   {
+    id: "conversion",
+    label: "Organic Conversions",
+    icon: Filter,
+    section: "performance",
+    // How visits turn into enquiries, leads and won deals.
+    items: [{ label: "Conversion", href: "/conversion", periodScoped: true }],
+  },
+  {
     id: "submissions",
-    label: "Submissions",
+    label: "Form Submissions",
     icon: FileInput,
-    section: "results",
+    section: "outcomes",
     // Every form sent from the website, before any of it becomes a lead.
     items: [{ label: "Submissions", href: "/submissions", periodScoped: true }],
   },
@@ -103,7 +112,7 @@ export const NAVIGATION: NavGroup[] = [
     id: "leads",
     label: "Leads",
     icon: Inbox,
-    section: "results",
+    section: "outcomes",
     // Website submissions tagged as leads. List and Pipeline switch with a toggle inside the page.
     items: [
       { label: "Lead Inbox", tabLabel: "List", href: "/leads", periodScoped: true },
@@ -111,25 +120,17 @@ export const NAVIGATION: NavGroup[] = [
     ],
   },
   {
-    id: "conversion",
-    label: "Conversion",
-    icon: Filter,
-    section: "results",
-    // How visits turn into enquiries, leads and won deals.
-    items: [{ label: "Conversion", href: "/conversion", periodScoped: true }],
-  },
-  {
     id: "revenue",
     label: "Revenue",
     icon: CircleDollarSign,
-    section: "results",
+    section: "outcomes",
     items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true }],
   },
   {
     id: "site-health",
-    label: "Site health",
-    icon: Activity,
-    section: "results",
+    label: "Site Health",
+    icon: SquareActivity,
+    section: "management",
     // One page, as in the design: speed, indexing and the weekly site check.
     items: [{ label: "Site health", href: "/site-health" }],
   },
@@ -137,21 +138,21 @@ export const NAVIGATION: NavGroup[] = [
     id: "work",
     label: "Tasks",
     icon: SquareCheck,
-    section: "work",
+    section: "management",
     items: [{ label: "Monthly Work Tracker", href: "/work", periodScoped: true }],
   },
   {
     id: "roadmap",
     label: "Roadmap",
     icon: Map,
-    section: "work",
+    section: "management",
     items: [{ label: "Strategy Roadmap", href: "/roadmap" }],
   },
   {
     id: "ai-agents",
-    label: "AI agents",
+    label: "AI Agents",
     icon: Bot,
-    section: "work",
+    section: "management",
     phase: "P3",
     // Each agent opens from its card on the overview page.
     items: [
