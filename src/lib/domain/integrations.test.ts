@@ -34,7 +34,8 @@ const byId = (env: Record<string, string>, f = facts()) => Object.fromEntries(bu
 describe("buildDataSources", () => {
   it("shows everything as not connected with no settings", () => {
     const sources = buildDataSources({}, facts());
-    expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off", "off"]);
+    expect(sources.map((s) => s.id)).not.toContain("email");
+    expect(sources.map((s) => s.state)).toEqual(["off", "off", "off", "off", "off"]);
     // Search Console, GA4 and Teamwork can be connected from the dashboard without server keys.
     expect(sources.filter((s) => s.actions.length > 0).map((s) => s.id)).toEqual(["gsc", "ga4", "teamwork", "forms"]);
     expect(buildDataSources({}, facts({ canManage: false })).every((s) => s.actions.length === 0)).toBe(true);

@@ -309,26 +309,13 @@ function formsSource(env: Env, facts: IntegrationFacts): DataSource {
 }
 
 export function buildDataSources(env: Env, facts: IntegrationFacts): DataSource[] {
-  const emailOn = has(env, "RESEND_API_KEY");
-  const emailFrom = env.RESEND_FROM?.trim();
-
+  // Email (Resend) is left off the list for now. Invitations and emails still go out when RESEND_API_KEY is set.
   return [
     googleSource(env, facts, "search-console"),
     googleSource(env, facts, "analytics"),
     teamworkSource(env, facts),
     formsSource(env, facts),
     quickBooksSource(env, facts),
-    {
-      id: "email",
-      name: "Email (Resend)",
-      description: "Sends team invitations and new-lead emails",
-      showsIn: ["Settings", "Notifications"],
-      state: emailOn ? "connected" : "off",
-      statusLabel: STATUS_LABEL[emailOn ? "connected" : "off"],
-      detail: emailOn ? `Sends as ${emailFrom ? emailFrom : "the default sender"}` : "Emails are not sent",
-      actions: [],
-      note: SERVER_NOTE,
-    },
   ];
 }
 

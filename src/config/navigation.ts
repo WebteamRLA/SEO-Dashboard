@@ -179,7 +179,7 @@ export const NAVIGATION: NavGroup[] = [
     tabs: true,
     items: [
       { label: "Team & Access", tabLabel: "Team", href: "/settings/team" },
-      { label: "Integration", href: "/settings/integrations" },
+      { label: "Integrations", href: "/settings/integrations" },
       { label: "Notifications", href: "/settings/notifications" },
       { label: "Conversion", href: "/settings/conversion" },
       // AI visibility settings (/settings/ai-visibility) are hidden from the tabs for now; questions are added on the AI visibility page.
