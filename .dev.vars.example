@@ -53,6 +53,15 @@ GA4_PROPERTY_ID=""
 # (speed score and Core Web Vitals); the service account above runs the indexing
 # check through Search Console's URL Inspection.
 PAGESPEED_API_KEY=""
+# The weekly AI visibility check asks ChatGPT, Perplexity, Claude, Gemini and
+# Google AI Mode the buyer questions through DataForSEO, reached via the treg.to
+# gateway (pay per call from the treg balance). Use a team API key from treg.to.
+# TREG_ORG is only needed for a personal sign-in token that is in several teams.
+TREG_TOKEN=""
+TREG_ORG=""
+# Or go to DataForSEO directly with its API login instead (used when TREG_TOKEN is empty).
+DATAFORSEO_LOGIN=""
+DATAFORSEO_PASSWORD=""
 # Any long random string. Vercel sends it to /api/cron/site-health; without it
 # the scheduled checks do not run. Locally, use "Run checks now" instead.
 CRON_SECRET=""

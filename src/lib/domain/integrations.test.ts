@@ -188,7 +188,7 @@ describe("buildManagedTools", () => {
   it("reads the latest run of each check", () => {
     const tools = Object.fromEntries(
       buildManagedTools(
-        { ...FULL_ENV, PAGESPEED_API_KEY: "k", DATAFORSEO_LOGIN: "l", DATAFORSEO_PASSWORD: "p" },
+        { ...FULL_ENV, PAGESPEED_API_KEY: "k", TREG_TOKEN: "t" },
         facts({
           runs: {
             speed: { status: "ok", startedAt: "2026-12-07T07:00:00Z", finishedAt: "2026-12-07T07:01:00Z" },
@@ -213,8 +213,14 @@ describe("buildManagedTools", () => {
     expect(speed.statusLabel).toBe("Not set up");
   });
 
-  it("marks the AI visibility check not set up without a DataForSEO login", () => {
+  it("marks the AI visibility check not set up without a treg key or a full DataForSEO login", () => {
     const ai = buildManagedTools({ DATAFORSEO_LOGIN: "l" }, facts()).find((t) => t.id === "ai-visibility")!;
     expect(ai.statusLabel).toBe("Not set up");
+  });
+
+  it("accepts either a treg key or a DataForSEO login for the AI visibility check", () => {
+    for (const env of [{ TREG_TOKEN: "t" }, { DATAFORSEO_LOGIN: "l", DATAFORSEO_PASSWORD: "p" }]) {
+      expect(buildManagedTools(env, facts()).find((t) => t.id === "ai-visibility")!.statusLabel).toBe("Not run yet");
+    }
   });
 });

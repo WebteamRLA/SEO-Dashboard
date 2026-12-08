@@ -416,12 +416,12 @@ export function buildManagedTools(env: Env, facts: IntegrationFacts): ManagedToo
     },
     {
       id: "ai-visibility",
-      name: "AI visibility check (DataForSEO)",
+      name: "AI visibility check (treg.to)",
       description: "Asks the buyer questions in ChatGPT, Perplexity, Claude, Gemini and Google AI Mode every Monday",
       showsIn: "AI visibility",
-      ...(has(env, "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD")
+      ...(has(env, "TREG_TOKEN") || has(env, "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD")
         ? runStatus(facts.runs.aiVisibility, facts, facts.aiStaleRunMs)
-        : notSetUp("DataForSEO login is not set")),
+        : notSetUp("TREG_TOKEN is not set")),
     },
   ];
 }

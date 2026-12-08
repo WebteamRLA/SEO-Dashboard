@@ -12,7 +12,7 @@ import {
 } from "@/lib/domain/ai-visibility";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
-import { getAiVisibilityConfig, getDataForSeoLogin, type DataForSeoLogin } from "./config";
+import { getAiCheckAccess, getAiVisibilityConfig, type AiCheckAccess } from "./config";
 import { DataForSeoError, modelsPath, parseAnswer, pickModel, requestFor } from "./dataforseo";
 
 /**
@@ -34,35 +34,102 @@ const REQUEST_TIMEOUT_MS = 115_000;
 /** Questions in flight per tool. DataForSEO allows 30 live tasks at once per platform. */
 const CONCURRENCY = 10;
 const MAX_ERROR_CHARS = 300;
-const API = "https://api.dataforseo.com";
+const DATAFORSEO_API = "https://api.dataforseo.com";
+/** treg relays DataForSEO's own paths, minus the /v3 prefix, and returns DataForSEO's answer unchanged. */
+const TREG_API = "https://treg.to/call/dataforseo";
+/** treg answers 429 while its DataForSEO account is at its limit of calls in progress. Nothing is billed for a 429. */
+const BUSY_RETRIES = 3;
+const MAX_BUSY_WAIT_MS = 15_000;
 
 function reason(error: unknown): string {
   const message = error instanceof Error ? error.message : "The check failed.";
   return message.length > MAX_ERROR_CHARS ? `${message.slice(0, MAX_ERROR_CHARS - 1)}…` : message;
 }
 
-async function call(login: DataForSeoLogin, method: "GET" | "POST", path: string, body?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<unknown> {
-  let response: Response;
-  try {
-    response = await fetch(`${API}${path}`, {
-      method,
-      headers: {
-        Authorization: `Basic ${btoa(`${login.login}:${login.password}`)}`,
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(timeoutMs),
-      cache: "no-store",
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === "TimeoutError") throw new DataForSeoError("DataForSEO did not answer in time.");
-    throw new DataForSeoError("Could not reach DataForSEO.");
+function urlFor(access: AiCheckAccess, path: string): string {
+  return access.via === "treg" ? `${TREG_API}${path.replace(/^\/v3(?=\/)/, "")}` : `${DATAFORSEO_API}${path}`;
+}
+
+function headersFor(access: AiCheckAccess): Record<string, string> {
+  if (access.via === "dataforseo") return { Authorization: `Basic ${btoa(`${access.login}:${access.password}`)}` };
+  return {
+    "X-Treg-Token": access.token,
+    ...(access.org ? { "X-Treg-Org": access.org } : {}),
+    // treg can answer a repeated question from its archive: the check needs this week's answer.
+    "Cache-Control": "no-cache",
+    "X-Treg-Meta": "feature=ai-visibility",
+  };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Seconds treg asks to wait after a 429, from Retry-After or the body's retry_after_s. */
+function busyWaitMs(response: Response, json: unknown): number {
+  const header = Number(response.headers.get("retry-after"));
+  const body = typeof json === "object" && json !== null ? Number((json as { retry_after_s?: unknown }).retry_after_s) : NaN;
+  const seconds = Number.isFinite(header) && header > 0 ? header : Number.isFinite(body) && body > 0 ? body : 2;
+  return Math.min(seconds * 1000, MAX_BUSY_WAIT_MS);
+}
+
+/** treg's own refusal, in words: its JSON carries `detail`, `error` or `message`. */
+function tregRefusal(json: unknown): string {
+  if (typeof json !== "object" || json === null) return "";
+  const body = json as Record<string, unknown>;
+  const detail = [body.detail, body.message, body.error, body.code].find((value) => typeof value === "string" && value.trim());
+  return typeof detail === "string" ? detail.trim() : "";
+}
+
+interface CallResult {
+  body: unknown;
+  /** What treg charged in USD (X-Treg-Cost-Micro), or null when the call went straight to DataForSEO. */
+  charged: number | null;
+}
+
+async function call(access: AiCheckAccess, method: "GET" | "POST", path: string, body?: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<CallResult> {
+  const name = access.via === "treg" ? "treg" : "DataForSEO";
+  for (let attempt = 0; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(urlFor(access, path), {
+        method,
+        headers: { ...headersFor(access), ...(body ? { "Content-Type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+        cache: "no-store",
+      });
+    } catch (error) {
+      // Not retried: the provider may have answered and billed the call.
+      if (error instanceof Error && error.name === "TimeoutError") throw new DataForSeoError(`${name} did not answer in time.`);
+      throw new DataForSeoError(`Could not reach ${name}.`);
+    }
+    const json = await response.json().catch(() => null);
+
+    if (access.via === "treg") {
+      if (response.status === 429 && attempt < BUSY_RETRIES) {
+        await wait(busyWaitMs(response, json));
+        continue;
+      }
+      const refusal = tregRefusal(json);
+      if (response.status === 401) throw new DataForSeoError("treg did not accept the login. Check TREG_TOKEN.");
+      if (response.status === 402 || (response.status === 403 && /fund|balance/i.test(refusal))) {
+        throw new DataForSeoError("The treg balance is out of credit. Add funds at treg.to.");
+      }
+      if (response.status === 400 && /org/i.test(refusal)) {
+        throw new DataForSeoError("treg did not accept the login: it needs to know the team. Use a team API key, or set TREG_ORG.");
+      }
+      if (response.status === 429) throw new DataForSeoError("treg was too busy to take the question.");
+      if (!response.ok && response.headers.get("x-treg-error")) {
+        throw new DataForSeoError(`treg: ${refusal || `error ${response.status}`}`);
+      }
+    } else {
+      if (response.status === 401) throw new DataForSeoError("DataForSEO did not accept the login. Check DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD.");
+      if (response.status === 402) throw new DataForSeoError("The DataForSEO account is out of credit.");
+    }
+    if (!response.ok && !json) throw new DataForSeoError(`${name} returned ${response.status}.`);
+
+    const micro = Number(response.headers.get("x-treg-cost-micro"));
+    return { body: json, charged: access.via === "treg" && Number.isFinite(micro) ? micro / 1_000_000 : null };
   }
-  if (response.status === 401) throw new DataForSeoError("DataForSEO did not accept the login. Check DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD.");
-  if (response.status === 402) throw new DataForSeoError("The DataForSEO account is out of credit.");
-  const json = await response.json().catch(() => null);
-  if (!response.ok && !json) throw new DataForSeoError(`DataForSEO returned ${response.status}.`);
-  return json;
 }
 
 /** Account-wide errors that will fail every question of every tool the same way: stop asking. */
@@ -85,13 +152,13 @@ function startOffset(count: number, now: number): number {
 async function runTool(
   tool: AiToolId,
   config: AiVisibilityConfig,
-  login: DataForSeoLogin,
+  access: AiCheckAccess,
   stopStartingAt: number,
   shared: Shared,
 ): Promise<{ run: ToolRun; excerpts: Record<string, string>; cost: number }> {
   let model: string | null = null;
   if (tool === "claude" || tool === "gemini") {
-    model = pickModel(tool, await call(login, "GET", modelsPath(tool), undefined, 20_000).catch(() => null));
+    model = pickModel(tool, (await call(access, "GET", modelsPath(tool), undefined, 20_000).catch(() => null))?.body ?? null);
   }
 
   const answers: Record<string, ToolAnswer> = {};
@@ -106,8 +173,9 @@ async function runTool(
       const question = config.questions[(offset + next++) % count]!;
       const request = requestFor(tool, question.text, model);
       try {
-        const parsed = parseAnswer(tool, await call(login, "POST", request.path, request.body));
-        cost += parsed.cost;
+        const response = await call(access, "POST", request.path, request.body);
+        const parsed = parseAnswer(tool, response.body);
+        cost += response.charged ?? parsed.cost;
         model = model ?? parsed.model;
         answers[question.id] = readAnswer(parsed.text, parsed.sources, config);
         if (parsed.text) excerpts[question.id] = excerptOf(parsed.text);
@@ -188,15 +256,15 @@ async function finish(id: string, outcome: Outcome): Promise<void> {
 }
 
 async function check(stopStartingAt: number): Promise<Outcome> {
-  const login = getDataForSeoLogin();
-  if (!login) return { status: "error", error: "DataForSEO is not connected yet: DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set." };
+  const access = getAiCheckAccess();
+  if (!access) return { status: "error", error: "The AI check is not connected yet: TREG_TOKEN is not set." };
   const { config } = await getAiVisibilityConfig();
   if (config.questions.length === 0) return { status: "error", error: "There are no buyer questions to ask. Add some in Settings › AI visibility." };
 
   const shared: Shared = { fatal: null };
   const runs = await Promise.all(
     AI_TOOL_IDS.map((tool) =>
-      runTool(tool, config, login, stopStartingAt, shared).catch((error: unknown) => ({
+      runTool(tool, config, access, stopStartingAt, shared).catch((error: unknown) => ({
         run: { status: "error", model: null, error: reason(error), answers: {} } satisfies ToolRun,
         excerpts: {},
         cost: 0,
