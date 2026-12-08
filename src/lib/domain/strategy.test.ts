@@ -1,30 +1,25 @@
 import { describe, expect, it } from "vitest";
 import type { Strategy } from "@/lib/types";
-import { goalAchievement, groupStrategies, parseKpi, reviewState, summarizeStrategies } from "./strategy";
+import { goalAchievement, goalProgress, groupByGoal, kpiText, parseKpi, reviewState, summarizeStrategies } from "./strategy";
 
 function strategy(overrides: Partial<Strategy>): Strategy {
   return {
     id: "s",
     sortOrder: 0,
     priority: "Primary",
-    goalType: "Leads",
-    initiative: "I",
-    action: null,
+    goal: "Leads",
+    name: "S",
+    initiatives: [],
     startDate: null,
     endDate: null,
     nextReview: null,
     duration: null,
     kpiTarget: null,
     kpiCurrent: null,
+    kpiUnit: null,
     owner: null,
     workProgress: null,
     status: "In Progress",
-    workCompleted: null,
-    evidenceUrl: null,
-    nextSteps: null,
-    outcome: null,
-    expectedImpact: null,
-    timeToImpact: null,
     taskUrl: null,
     updatedAt: "2026-11-23T00:00:00Z",
     ...overrides,
@@ -84,15 +79,71 @@ describe("summarizeStrategies", () => {
   });
 });
 
-describe("groupStrategies", () => {
-  it("puts Primary first and keeps sheet order within a goal", () => {
-    const groups = groupStrategies([
-      strategy({ id: "c", sortOrder: 2, priority: "Secondary", goalType: "Traffic" }),
-      strategy({ id: "b", sortOrder: 1, goalType: "Leads" }),
-      strategy({ id: "a", sortOrder: 0, goalType: "Leads" }),
+describe("goalProgress", () => {
+  const lead = (target: string | null, current: string | null, unit = "leads/month") => strategy({ kpiTarget: target, kpiCurrent: current, kpiUnit: unit });
+
+  it("adds up strategies in the same unit", () => {
+    expect(goalProgress([lead("15", "4"), lead("35", "0"), lead("2", "0"), lead("5", "0")])).toEqual({
+      current: 4,
+      target: 57,
+      unit: "leads/month",
+      achieved: 7,
+      counted: 4,
+      currentText: "4",
+      targetText: "57",
+      otherUnits: [],
+    });
+  });
+
+  it("shows a single strategy's values as written", () => {
+    expect(goalProgress([lead("40-50", "20", "AI traffic/month")])).toMatchObject({ currentText: "20", targetText: "40-50", achieved: 50 });
+  });
+
+  it("sums the main unit and names the others", () => {
+    const progress = goalProgress([lead("15", "4"), lead("35", "0"), lead("5", null, "qualified leads/month")]);
+    expect(progress).toMatchObject({ current: 4, target: 50, achieved: 8, counted: 2, otherUnits: ["qualified leads/month"] });
+  });
+
+  it("reads ranges from their lower end and counts a missing current as 0 once one is known", () => {
+    expect(goalProgress([lead("40-50", "20", "AI traffic/month"), lead("10", null, "AI traffic/month")])).toMatchObject({
+      current: 20,
+      target: 50,
+      achieved: 40,
+    });
+  });
+
+  it("has nothing to show without targets or currents", () => {
+    expect(goalProgress([lead(null, null)])).toMatchObject({ target: null, achieved: null, counted: 0 });
+    expect(goalProgress([lead("5", null)])).toMatchObject({ current: null, target: 5, achieved: null, counted: 1 });
+  });
+});
+
+describe("groupByGoal", () => {
+  it("keeps Teamwork's goal order and counts initiatives", () => {
+    const done = { id: "i1", name: "Done", done: true, dueDate: null, url: null };
+    const open = { id: "i2", name: "Open", done: false, dueDate: null, url: null };
+    const groups = groupByGoal([
+      strategy({ id: "c", sortOrder: 2, priority: "Secondary", goal: "Traffic" }),
+      strategy({ id: "b", sortOrder: 1, goal: "Leads", initiatives: [open] }),
+      strategy({ id: "a", sortOrder: 0, goal: "Leads", initiatives: [done, open] }),
     ]);
-    expect(groups.map((g) => g.priority)).toEqual(["Primary", "Secondary"]);
-    expect(groups[0]!.goals[0]!.items.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(groups.map((g) => [g.goal, g.priority])).toEqual([
+      ["Leads", "Primary"],
+      ["Traffic", "Secondary"],
+    ]);
+    expect(groups[0]!.strategies.map((s) => s.id)).toEqual(["a", "b"]);
+    expect(groups[0]!.initiatives).toEqual({ done: 1, total: 3 });
+  });
+});
+
+describe("kpiText", () => {
+  it("writes the value with its unit", () => {
+    expect(kpiText("4", "leads/month")).toBe("4 leads/month");
+    expect(kpiText("0.4", "%")).toBe("0.4%");
+    expect(kpiText(10000, "$/month")).toBe("$10,000/month");
+    expect(kpiText("40-50", "AI traffic/month")).toBe("40-50 AI traffic/month");
+    expect(kpiText(null, "leads/month")).toBe("—");
+    expect(kpiText("250", null)).toBe("250");
   });
 });
 

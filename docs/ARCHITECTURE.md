@@ -61,8 +61,7 @@ mocks/ -> lib/data/ (async, server-only) -> Server Component page -> features/ c
 - **`mocks/` is never imported from UI code.** `lib/data` modules start with `import "server-only"`,
   which turns a client import into a build error.
 - **Business rules live in `lib/domain`** as pure functions, independent of React, and survive the
-  move to a real backend. Roadmap status is derived from linked tasks, so the roadmap can never
-  disagree with the work tracker.
+  move to a real backend.
 
 ## Reporting period
 
@@ -75,24 +74,40 @@ All logic is in `src/lib/date-range.ts`; dates are UTC calendar dates and ranges
 The topbar `DateRangeFilter` appears on routes marked `periodScoped` in `config/navigation.ts`. Use
 `PeriodLink` (or `usePeriodHref`), not `next/link`, for links between dashboard pages, so the period is
 kept. Leads count by submission date, tasks by completion date (open tasks by due date), and monthly
-data, such as roadmap items and the sample traffic figures, by the months the period touches.
+data, such as the sample traffic figures, by the months the period touches.
 
 ## Teamwork connection
 
 The Teamwork site, API key and the two projects (SEO for the Work tracker, Pipeline for leads) come
 from `getTeamworkConfig()` in `server/teamwork/config.ts`. An admin can set them on
-Settings › Integration › Teamwork: the key is checked with Teamwork first, then stored encrypted in
+Settings › Integrations › Teamwork: the key is checked with Teamwork first, then stored encrypted in
 `application_setting` ("teamwork.connection"), and the projects are chosen from the site's list.
 With nothing saved there, the `TEAMWORK_*` server settings apply. Disconnecting saves an "off" row,
 so the server settings do not take over until an admin chooses "Use the server settings". Only
 `*.teamwork.com` addresses over https are accepted, so a key is never sent elsewhere. The webhook
 that syncs board moves back still uses `TEAMWORK_WEBHOOK_TOKEN`.
 
+## Strategy roadmap
+
+`/roadmap` and the strategy part of the monthly report read Teamwork project "SEO Roadmap - RLA"
+(id 771078, override with `TEAMWORK_ROADMAP_PROJECT_ID`) live, behind the same stale-while-revalidate
+cache as the SEO tasks. Nothing is stored in the database and there is no sheet import:
+`fetchRoadmapProject` in `server/teamwork/client.ts` reads the task lists and tasks, and the pure,
+tested `server/teamwork/roadmap-map.ts` turns them into strategies:
+
+- **Goal:** the task list. Empty lists are left out.
+- **Strategy:** a top-level task. Its KPI target, current value and unit, goal type, owner, status,
+  review date and links are "Key: value" lines in the task description; work % is the task's progress.
+- **Initiative:** a subtask, done when completed.
+
+`groupByGoal` in `lib/domain/strategy.ts` rolls a goal up by adding the KPIs of its strategies that
+share the most common unit; strategies in another unit are named, not added.
+
 ## Website form webhook
 
 Fluent Forms posts each entry to `/api/leads/fluent-forms` (or `/api/submissions/fluent-forms`)
 with a shared secret in `X-Webhook-Secret`. An admin can create that secret on Settings ›
-Integration › Website forms: it is stored encrypted in `application_setting` ("forms.webhook") and
+Integrations › Website forms: it is stored encrypted in `application_setting` ("forms.webhook") and
 replaces `FLUENT_FORMS_WEBHOOK_SECRET` at once. Disconnecting saves an "off" row and the webhook
 answers 503 until an admin connects again or chooses "Use the server settings". The secret from the
 server settings is never shown on the page; one created there can be shown again to admins.

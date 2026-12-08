@@ -640,7 +640,7 @@ export function ReportDocument({
           <span className="text-[11px] font-semibold text-ink-body">How these numbers are measured</span>
           <span className="text-[11px] leading-[1.55] text-ink-quiet">
             Search: Google Search Console. Traffic and form submissions: Google Analytics. Leads and revenue: the dashboard&rsquo;s lead records, spam
-            removed. Work: Teamwork. Strategy: the SEO strategy sheet. Every figure is compared with {words.before}.
+            removed. Work: Teamwork. Strategy: the SEO Roadmap project in Teamwork. Every figure is compared with {words.before}.
           </span>
         </div>
       </Sheet>

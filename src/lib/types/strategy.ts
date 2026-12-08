@@ -1,31 +1,48 @@
 import type { ISODate } from "./common";
 
-/** One SEO strategy from the RLA strategy sheet (see prisma model Strategy). */
+/** One piece of work under a strategy: a subtask of the strategy's task in Teamwork. */
+export interface StrategyInitiative {
+  id: string;
+  name: string;
+  done: boolean;
+  dueDate: ISODate | null;
+  /** The subtask in Teamwork. */
+  url: string | null;
+}
+
+/**
+ * One SEO strategy from the "SEO Roadmap" project in Teamwork: a top-level
+ * task. Its task list is the goal it serves, its subtasks are its initiatives,
+ * and the KPI, owner, status and links come from the "Key: value" lines of its
+ * description.
+ */
 export interface Strategy {
   id: string;
+  /** Goal order, then the strategy's order within the goal. */
   sortOrder: number;
-  /** "Primary" or "Secondary". */
+  /** "Primary" or "Secondary" (the description's "Goal type"). */
   priority: string;
-  goalType: string;
-  initiative: string;
-  action: string | null;
+  /** The goal: the task list's name, e.g. "Lead Generation". */
+  goal: string;
+  /** The strategy: the task's name, e.g. "Create SEO Funnels". */
+  name: string;
+  initiatives: StrategyInitiative[];
   startDate: ISODate | null;
   endDate: ISODate | null;
   nextReview: ISODate | null;
+  /** "90 days". */
   duration: string | null;
-  /** The monthly goal as written, e.g. "15 leads/month". */
+  /** The KPI target as written, without its unit: "15", "40-50", "0.8". */
   kpiTarget: string | null;
   kpiCurrent: string | null;
+  /** "leads/month", "%", "$/month". */
+  kpiUnit: string | null;
   owner: string | null;
-  /** Work done, 0-100. */
+  /** Work done, 0-100: the task's progress in Teamwork. */
   workProgress: number | null;
+  /** "In Progress", "Planned", or "Completed" once the task is completed. */
   status: string;
-  workCompleted: string | null;
-  evidenceUrl: string | null;
-  nextSteps: string | null;
-  outcome: string | null;
-  expectedImpact: string | null;
-  timeToImpact: string | null;
+  /** The strategy's task in Teamwork. */
   taskUrl: string | null;
   updatedAt: string;
 }

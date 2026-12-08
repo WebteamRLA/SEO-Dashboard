@@ -11,6 +11,8 @@ DIRECT_DATABASE_URL=""
 TEAMWORK_BASE_URL=""
 # API key: Teamwork > profile > Edit My Details > API & Mobile > API Token.
 TEAMWORK_API_KEY=""
+# Optional: the Teamwork project the Strategy Roadmap reads (default 771078, "SEO Roadmap - RLA").
+# TEAMWORK_ROADMAP_PROJECT_ID=""
 # Optional: makes moves on the Teamwork Pipeline board show on the Leads board at
 # once. A Teamwork admin adds a webhook (Teamwork > Settings > Webhooks) to
 # <site>/api/teamwork/webhook for task events (TASK.MOVED, TASK.UPDATED), with a

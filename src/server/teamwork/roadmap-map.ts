@@ -1,0 +1,118 @@
+import type { Strategy, StrategyInitiative } from "@/lib/types";
+
+/**
+ * Pure mapping from the Teamwork "SEO Roadmap" project to strategies. No
+ * network: tested in roadmap-map.test.ts.
+ *
+ * - A task list is a goal ("Lead Generation").
+ * - A top-level task is a strategy ("Create SEO Funnels").
+ * - Its subtasks are the strategy's initiatives ("Create BOFU page").
+ * - The strategy's description holds "Key: value" lines: Goal type, KPI target,
+ *   KPI unit, KPI current, Owner team, Status, Next review and Timeline days.
+ *   Other lines, such as links to outside documents, are ignored.
+ */
+
+export interface RoadmapTask {
+  id: number;
+  name: string;
+  description?: string | null;
+  status?: string | null;
+  progress?: number | null;
+  startDate?: string | null;
+  dueDate?: string | null;
+  parentTaskId?: number | null;
+  tasklistId?: number | null;
+  displayOrder?: number | null;
+  updatedAt?: string | null;
+}
+
+export interface RoadmapTasklist {
+  id: number;
+  name: string;
+}
+
+const ENTITIES: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
+
+/** The description as plain lines: HTML breaks become new lines, tags go, and a markdown line break ("\" at the end) is dropped. */
+function plainLines(description: string): string[] {
+  const text = description
+    .replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity] ?? entity);
+  return text.split(/\r?\n/).map((line) => line.replace(/\\\s*$/, "").trim());
+}
+
+/** A markdown link "[text](url)" becomes its URL; other values stay as written. */
+function unlink(value: string): string {
+  const link = /^\[[^\]]*\]\((\S+?)\)$/.exec(value);
+  return (link?.[1] ?? value).trim();
+}
+
+/** The "Key: value" lines of a strategy's description, keys lower-cased. Empty values are left out. */
+export function descriptionFields(description: string | null | undefined): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const line of plainLines(description ?? "")) {
+    const match = /^([A-Za-z][A-Za-z ]{0,40}?)\s*:\s*(.*)$/.exec(line);
+    if (!match) continue;
+    const key = match[1]!.trim().toLowerCase();
+    const value = unlink(match[2]!.trim());
+    if (value && !(key in fields)) fields[key] = value;
+  }
+  return fields;
+}
+
+const day = (value: string | null | undefined): string | null => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null);
+const taskLink = (baseUrl: string, id: number) => `${baseUrl}/app/tasks/${id}`;
+const byOrder = (a: RoadmapTask, b: RoadmapTask) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.id - b.id;
+
+/**
+ * The strategies of the roadmap project, goal by goal in task-list order, then
+ * in Teamwork's order within each goal. Task lists without tasks (such as
+ * "General tasks") have no strategies and so no goal.
+ */
+export function mapRoadmap(tasklists: readonly RoadmapTasklist[], tasks: readonly RoadmapTask[], baseUrl: string): Strategy[] {
+  const listOrder = new Map(tasklists.map((list, index) => [list.id, index]));
+  const listName = new Map(tasklists.map((list) => [list.id, list.name.trim()]));
+  const children = new Map<number, RoadmapTask[]>();
+  for (const task of tasks) {
+    if (task.parentTaskId) children.set(task.parentTaskId, [...(children.get(task.parentTaskId) ?? []), task]);
+  }
+
+  const tops = tasks
+    .filter((task) => !task.parentTaskId)
+    .sort((a, b) => (listOrder.get(a.tasklistId ?? -1) ?? 999) - (listOrder.get(b.tasklistId ?? -1) ?? 999) || byOrder(a, b));
+
+  return tops.map((task, index): Strategy => {
+    const fields = descriptionFields(task.description);
+    const done = task.status === "completed";
+    const initiatives: StrategyInitiative[] = [...(children.get(task.id) ?? [])].sort(byOrder).map((sub) => ({
+      id: `tw-${sub.id}`,
+      name: sub.name.trim(),
+      done: sub.status === "completed",
+      dueDate: day(sub.dueDate),
+      url: taskLink(baseUrl, sub.id),
+    }));
+    const days = fields["timeline days"] ? Number.parseInt(fields["timeline days"], 10) : Number.NaN;
+    const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.min(100, Math.max(0, Math.round(task.progress))) : null;
+    return {
+      id: `tw-${task.id}`,
+      sortOrder: index,
+      priority: (fields["goal type"] ?? "").replace(/\s*goal$/i, "") || "Other",
+      goal: listName.get(task.tasklistId ?? -1) || fields.goal || "Other",
+      name: task.name.trim(),
+      initiatives,
+      startDate: day(task.startDate),
+      endDate: day(task.dueDate),
+      nextReview: day(fields["next review"]),
+      duration: Number.isFinite(days) && days > 0 ? `${days} days` : null,
+      kpiTarget: fields["kpi target"] ?? null,
+      kpiCurrent: fields["kpi current"] ?? null,
+      kpiUnit: fields["kpi unit"] ?? null,
+      owner: fields["owner team"] ?? fields.owner ?? null,
+      workProgress: done ? 100 : progress,
+      status: done ? "Completed" : fields.status || "Not set",
+      taskUrl: taskLink(baseUrl, task.id),
+      updatedAt: task.updatedAt ?? "",
+    };
+  });
+}

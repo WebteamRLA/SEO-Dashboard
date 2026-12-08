@@ -1,43 +1,36 @@
 import "server-only";
 import { requireSessionUser } from "@/server/auth/session";
-import { createDb, releaseDb } from "@/server/db/client";
+import { fetchRoadmapProject, roadmapSyncedAt } from "@/server/teamwork/client";
+import { mapRoadmap } from "@/server/teamwork/roadmap-map";
 import type { Strategy } from "@/lib/types";
 
-/** A Postgres DATE arrives as UTC midnight; keep just the calendar date. */
-const day = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : null);
+export interface Roadmap {
+  strategies: Strategy[];
+  /** "SEO Roadmap - RLA". */
+  projectName: string;
+  /** The project's task list in Teamwork. */
+  projectUrl: string;
+  /** When this copy was read from Teamwork (ISO time). */
+  syncedAt: string;
+}
 
-/** The SEO strategies imported from the RLA strategy sheet, in sheet order. */
-export async function getStrategies(): Promise<Strategy[]> {
+/**
+ * The SEO roadmap, live from Teamwork's "SEO Roadmap" project: goals are its
+ * task lists, strategies its tasks, initiatives their subtasks. Throws when
+ * Teamwork cannot be read.
+ */
+export async function getRoadmap(): Promise<Roadmap> {
   await requireSessionUser();
-  const db = createDb();
-  try {
-    const rows = await db.strategy.findMany({ orderBy: { sortOrder: "asc" } });
-    return rows.map((row) => ({
-      id: row.id,
-      sortOrder: row.sortOrder,
-      priority: row.priority,
-      goalType: row.goalType,
-      initiative: row.initiative,
-      action: row.action,
-      startDate: day(row.startDate),
-      endDate: day(row.endDate),
-      nextReview: day(row.nextReview),
-      duration: row.duration,
-      kpiTarget: row.kpiTarget,
-      kpiCurrent: row.kpiCurrent,
-      owner: row.owner,
-      workProgress: row.workProgress,
-      status: row.status,
-      workCompleted: row.workCompleted,
-      evidenceUrl: row.evidenceUrl,
-      nextSteps: row.nextSteps,
-      outcome: row.outcome,
-      expectedImpact: row.expectedImpact,
-      timeToImpact: row.timeToImpact,
-      taskUrl: row.taskUrl,
-      updatedAt: row.updatedAt.toISOString(),
-    }));
-  } finally {
-    await releaseDb(db);
-  }
+  const project = await fetchRoadmapProject();
+  return {
+    strategies: mapRoadmap(project.tasklists, project.tasks, project.baseUrl),
+    projectName: project.projectName,
+    projectUrl: project.projectUrl,
+    syncedAt: new Date((await roadmapSyncedAt()) ?? Date.now()).toISOString(),
+  };
+}
+
+/** The roadmap's strategies, goal by goal in Teamwork's order. */
+export async function getStrategies(): Promise<Strategy[]> {
+  return (await getRoadmap()).strategies;
 }

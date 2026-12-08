@@ -6,7 +6,7 @@ import type { TeamworkConfig } from "./config";
 /** Thrown when Teamwork refuses the site and key an admin entered, with words to show them. */
 export class TeamworkAccountError extends Error {}
 
-const asConfig = (baseUrl: string, apiKey: string): TeamworkConfig => ({ baseUrl, apiKey, projectId: "", pipelineProjectId: "" });
+const asConfig = (baseUrl: string, apiKey: string): TeamworkConfig => ({ baseUrl, apiKey, projectId: "", pipelineProjectId: "", roadmapProjectId: "" });
 
 function explain(error: unknown): never {
   const status = error instanceof TeamworkRequestError ? Number(/returned (\d+)/.exec(error.message)?.[1]) : NaN;

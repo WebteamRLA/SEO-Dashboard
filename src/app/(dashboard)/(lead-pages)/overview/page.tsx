@@ -39,8 +39,8 @@ export default async function OverviewPage({
   const periodTasks = tasks.filter((task) => taskInPeriod(task, range));
   const periodCounts = countTasks(periodTasks);
 
-  // Plan progress comes from the SEO tasks in Teamwork, computed exactly as the
-  // Strategy Roadmap page does. Null only when Teamwork is down.
+  // Plan progress comes from the SEO tasks in Teamwork. Null only when Teamwork
+  // is down.
   const year = today.slice(0, 4);
   const planProgress = work.error ? null : taskProgress(tasks, range);
   const yearlyPlan = work.error ? null : taskProgress(tasks, yearRange(today));

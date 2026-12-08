@@ -1,5 +1,5 @@
 import { computeLeadMetrics, countLeadsBySource } from "@/lib/domain/leads";
-import { goalAchievement, summarizeStrategies } from "@/lib/domain/strategy";
+import { goalAchievement, kpiText, summarizeStrategies } from "@/lib/domain/strategy";
 import { isWithin, type DateRange } from "@/lib/date-range";
 import type {
   ISODate,
@@ -242,11 +242,12 @@ export function strategySection(strategies: readonly Strategy[]): StrategySectio
   return {
     items: [...strategies]
       .sort((a, b) => a.sortOrder - b.sortOrder)
+      // Stored snapshots keep these field names: goalType is the goal, initiative the strategy's name.
       .map((strategy) => ({
-        goalType: strategy.goalType,
-        initiative: strategy.initiative,
-        kpiTarget: strategy.kpiTarget,
-        kpiCurrent: strategy.kpiCurrent,
+        goalType: strategy.goal,
+        initiative: strategy.name,
+        kpiTarget: strategy.kpiTarget === null ? null : kpiText(strategy.kpiTarget, strategy.kpiUnit),
+        kpiCurrent: strategy.kpiCurrent === null ? null : kpiText(strategy.kpiCurrent, strategy.kpiUnit),
         achieved: goalAchievement(strategy.kpiTarget, strategy.kpiCurrent),
         workProgress: strategy.workProgress,
         status: strategy.status,

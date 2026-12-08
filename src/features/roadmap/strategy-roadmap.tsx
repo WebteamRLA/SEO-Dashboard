@@ -1,14 +1,17 @@
 "use client";
 
-import { ChevronDown, Target } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CheckCircle2, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
 import { EmptyState } from "@/components/data/empty-state";
 import { ExternalLink } from "@/components/data/external-link";
 import { MetricCard, MetricGrid } from "@/components/data/metric-card";
 import { Panel, Legend, LegendItem } from "@/components/data/panel";
+import { SegmentedControl } from "@/components/data/segmented-control";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { goalAchievement, groupStrategies, reviewState, summarizeStrategies } from "@/lib/domain/strategy";
-import { formatDate, formatMonthShort, formatNumber } from "@/lib/format";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { goalAchievement, groupByGoal, kpiText, reviewState, summarizeStrategies, type GoalGroup } from "@/lib/domain/strategy";
+import { formatDate, formatDateTime, formatMonthShort, formatNumber } from "@/lib/format";
 import type { StatusTone, Strategy } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +31,7 @@ function statusTone(status: string): StatusTone {
 
 type BarKind = "done" | "active" | "planned" | "other";
 
-/** Same classification as summarizeStrategies, so bars and tiles agree. */
+/** Same classification as summarizeStrategies, so bars, columns and tiles agree. */
 function barKind(status: string): BarKind {
   const value = status.trim().toLowerCase();
   if (value === "completed" || value === "done") return "done";
@@ -54,6 +57,16 @@ function Meter({ label, percent, tone = "info" }: { label: string; percent: numb
   );
 }
 
+function monthsRange(strategy: Strategy): string {
+  if (!strategy.startDate) return "—";
+  const start = formatMonthShort(strategy.startDate.slice(0, 7));
+  if (!strategy.endDate) return `From ${start}`;
+  const sameYear = strategy.startDate.slice(0, 4) === strategy.endDate.slice(0, 4);
+  const end = formatMonthShort(strategy.endDate.slice(0, 7));
+  const tail = sameYear ? "" : ` ${strategy.endDate.slice(0, 4)}`;
+  return start === end && sameYear ? start : `${start} – ${end}${tail}`;
+}
+
 // ---- Timeline -------------------------------------------------------------
 
 /** Position of a date within a year as 0..1; dates outside the year clamp to 0 or 1. */
@@ -73,16 +86,14 @@ function Timeline({ strategies, today }: { strategies: Strategy[]; today: string
   return (
     <Panel
       id="timeline"
-      title={`${year} timeline`}
-      description="Each bar runs from a strategy's start to end date; the filled part shows work done"
+      title={`${year} strategy timeline`}
+      description="Each bar runs from a strategy's start to due date in Teamwork; the filled part shows work done"
       actions={
         <Legend>
           <LegendItem color={GREEN} label="Done" />
           <LegendItem color={BLUE} label="In progress" />
           <LegendItem color={GREY} label="Planned" />
-          {rows.some((strategy) => barKind(strategy.status) === "other") ? (
-            <LegendItem color={AMBER} label="Other status" />
-          ) : null}
+          {rows.some((strategy) => barKind(strategy.status) === "other") ? <LegendItem color={AMBER} label="Other status" /> : null}
         </Legend>
       }
     >
@@ -105,11 +116,11 @@ function Timeline({ strategies, today }: { strategies: Strategy[]; today: string
             <div className="flex w-[220px] flex-none flex-col">
               {rows.map((strategy) => (
                 <div key={strategy.id} className="flex h-12 flex-col justify-center border-t border-line-soft pr-3 leading-[1.3]">
-                  <span className="truncate text-[13px] font-semibold text-ink" title={strategy.initiative}>
-                    {strategy.initiative}
+                  <span className="truncate text-[13px] font-semibold text-ink" title={strategy.name}>
+                    {strategy.name}
                   </span>
-                  <span className="text-xs text-ink-quiet tabular-nums">
-                    {strategy.workProgress === null ? "Work not reported" : `${strategy.workProgress}% work done`}
+                  <span className="truncate text-xs text-ink-quiet" title={strategy.goal}>
+                    {strategy.goal}
                   </span>
                 </div>
               ))}
@@ -128,9 +139,9 @@ function Timeline({ strategies, today }: { strategies: Strategy[]; today: string
                   const right = hasBar ? yearFraction(strategy.endDate!, year) * 100 : 0;
                   const visible = hasBar && right > left;
                   const progress = kind === "done" ? 100 : Math.min(100, Math.max(0, strategy.workProgress ?? 0));
-                  const label = `${strategy.initiative}: ${strategy.status}${
+                  const label = `${strategy.name}: ${strategy.status}${
                     strategy.workProgress === null ? "" : `, ${strategy.workProgress}% work done`
-                  }${hasBar ? `, ${formatDate(strategy.startDate)} to ${formatDate(strategy.endDate)}` : ", no dates in the sheet"}`;
+                  }${hasBar ? `, ${formatDate(strategy.startDate)} to ${formatDate(strategy.endDate)}` : ", no start and due date in Teamwork"}`;
                   return (
                     <div key={strategy.id} className="relative h-12 border-t border-line-soft">
                       {visible ? (
@@ -166,42 +177,44 @@ function Timeline({ strategies, today }: { strategies: Strategy[]; today: string
   );
 }
 
-// ---- Initiatives table ----------------------------------------------------
+// ---- Shared pieces ----------------------------------------------------------
 
-function monthsRange(strategy: Strategy): string {
-  if (!strategy.startDate) return "—";
-  const start = formatMonthShort(strategy.startDate.slice(0, 7));
-  if (!strategy.endDate) return `From ${start}`;
-  const sameYear = strategy.startDate.slice(0, 4) === strategy.endDate.slice(0, 4);
-  const end = formatMonthShort(strategy.endDate.slice(0, 7));
-  const tail = sameYear ? "" : ` ${strategy.endDate.slice(0, 4)}`;
-  return start === end && sameYear ? start : `${start} – ${end}${tail}`;
-}
-
-function Detail({ label, value }: { label: string; value: string | null }) {
-  if (!value) return null;
+/** The strategy's subtasks in Teamwork, ticked when completed. */
+function InitiativeList({ strategy }: { strategy: Strategy }) {
+  if (strategy.initiatives.length === 0) return <p className="text-xs text-ink-quiet">No initiatives yet</p>;
   return (
-    <div>
-      <dt className="text-xs font-semibold text-ink">{label}</dt>
-      <dd className="text-[13px] whitespace-pre-line text-ink-quiet">{value}</dd>
-    </div>
+    <ul className="flex flex-col gap-1" aria-label={`Initiatives of ${strategy.name}`}>
+      {strategy.initiatives.map((initiative) => (
+        <li key={initiative.id} className="flex items-start gap-1.5 text-[13px] leading-[1.35]">
+          {initiative.done ? (
+            <CheckCircle2 className="mt-px size-3.5 shrink-0 text-status-good" aria-label="Done" />
+          ) : (
+            <Circle className="mt-px size-3.5 shrink-0 text-ink-quiet" aria-label="Open" />
+          )}
+          <ExternalLink href={initiative.url ?? undefined} className={cn("min-w-0", initiative.done ? "text-ink-quiet line-through" : "text-ink-body")}>
+            {initiative.name}
+          </ExternalLink>
+        </li>
+      ))}
+    </ul>
   );
 }
 
-function GoalCell({ strategy }: { strategy: Strategy }) {
-  if (!strategy.kpiTarget) return <span className="text-ink-quiet">No goal set</span>;
+/** "4 of 15 leads/month" with a meter and "27% achieved". */
+function KpiCell({ strategy }: { strategy: Strategy }) {
+  if (!strategy.kpiTarget) return <span className="text-[13px] text-ink-quiet">No KPI set</span>;
   const achieved = goalAchievement(strategy.kpiTarget, strategy.kpiCurrent);
   return (
     <div className="flex flex-col gap-1.5">
       <p className="text-[13px] text-ink-body">
-        <span className="font-medium">{strategy.kpiCurrent ?? "—"}</span>
-        <span className="text-ink-quiet"> of {strategy.kpiTarget}</span>
+        <span className="font-medium">{kpiText(strategy.kpiCurrent, strategy.kpiUnit)}</span>
+        <span className="text-ink-quiet"> of {kpiText(strategy.kpiTarget, strategy.kpiUnit)}</span>
       </p>
       {achieved === null ? (
-        <p className="text-xs text-ink-quiet">{strategy.kpiCurrent ? "No number to compare" : "Nothing recorded yet"}</p>
+        <p className="text-xs text-ink-quiet">Nothing recorded yet</p>
       ) : (
         <>
-          <Meter label={`${strategy.initiative}: goal achieved`} percent={achieved} tone={achieved >= 100 ? "good" : "info"} />
+          <Meter label={`${strategy.name}: KPI achieved`} percent={achieved} tone={achieved >= 100 ? "good" : "info"} />
           <p className={cn("text-xs tabular-nums", achieved >= 100 ? "font-medium text-tone-good-fg" : "text-ink-quiet")}>
             {formatNumber(achieved)}% achieved
           </p>
@@ -211,170 +224,417 @@ function GoalCell({ strategy }: { strategy: Strategy }) {
   );
 }
 
-function InitiativeRow({ strategy, today }: { strategy: Strategy; today: string }) {
-  const review = reviewState(strategy.nextReview, today);
-  const hasDetails = [strategy.workCompleted, strategy.nextSteps, strategy.outcome, strategy.expectedImpact, strategy.timeToImpact].some(Boolean);
-  const kind = barKind(strategy.status);
+/** The goal's own progress: its strategies' KPIs in one unit, added up. */
+function GoalProgressSummary({ group, compact = false }: { group: GoalGroup; compact?: boolean }) {
+  const { progress } = group;
+  if (progress.target === null) return <span className="text-xs text-ink-quiet">No KPI set on its strategies</span>;
+  const achieved = progress.achieved;
   return (
-    <tr className="border-t border-line-soft align-top">
-      <td className="min-w-[280px] px-5 py-3">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-semibold text-ink">{strategy.initiative}</span>
-          {strategy.action ? <span className="text-[13px] whitespace-pre-line text-ink-quiet">{strategy.action}</span> : null}
-        </div>
-        {hasDetails || strategy.evidenceUrl || strategy.taskUrl ? (
-          <Collapsible className="mt-2 flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] font-medium">
-              {strategy.taskUrl ? <ExternalLink href={strategy.taskUrl}>View tasks</ExternalLink> : null}
-              {strategy.evidenceUrl ? <ExternalLink href={strategy.evidenceUrl}>Evidence</ExternalLink> : null}
-              {hasDetails ? (
-                <CollapsibleTrigger className="group inline-flex items-center gap-1 text-primary hover:underline">
-                  Details
-                  <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
-                </CollapsibleTrigger>
-              ) : null}
-            </div>
-            {hasDetails ? (
-              <CollapsibleContent>
-                <dl className="flex flex-col gap-2 rounded-lg bg-surface-subtle p-3">
-                  <Detail label="Work completed" value={strategy.workCompleted} />
-                  <Detail label="Next steps" value={strategy.nextSteps} />
-                  <Detail label="Outcome so far" value={strategy.outcome} />
-                  <Detail label="Expected impact" value={strategy.expectedImpact} />
-                  <Detail label="Time to impact" value={strategy.timeToImpact} />
-                </dl>
-              </CollapsibleContent>
-            ) : null}
-          </Collapsible>
-        ) : null}
-      </td>
-      <td className="px-5 py-3">
-        <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} />
-      </td>
-      <td className="min-w-[160px] px-5 py-3">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] text-ink-body tabular-nums">
-            {strategy.workProgress === null ? "Not reported" : `${strategy.workProgress}% done`}
-          </span>
-          {strategy.workProgress !== null ? (
-            <Meter label={`${strategy.initiative}: work done`} percent={strategy.workProgress} tone={kind === "done" ? "good" : "info"} />
-          ) : null}
-        </div>
-      </td>
-      <td className="min-w-[170px] px-5 py-3">
-        <GoalCell strategy={strategy} />
-      </td>
-      <td className="px-5 py-3 text-[13px] whitespace-nowrap text-ink-body">
-        {monthsRange(strategy)}
-        {strategy.duration ? <span className="block text-xs text-ink-quiet">{strategy.duration}</span> : null}
-      </td>
-      <td className="px-5 py-3 text-[13px] text-ink-body">
-        {strategy.owner ? <span className="block">{strategy.owner}</span> : null}
-        {strategy.nextReview ? (
-          <span className={cn("block text-xs whitespace-nowrap", review === "overdue" ? "font-medium text-tone-critical-fg" : "text-ink-quiet")}>
-            Review {formatDate(strategy.nextReview)}
-            {review === "overdue" ? " (overdue)" : ""}
+    <div className={cn("flex flex-col gap-1", compact ? "" : "min-w-[220px]")}>
+      <p className="text-[13px] text-ink-body">
+        <span className="font-semibold text-ink">{kpiText(progress.currentText, progress.unit)}</span>
+        <span className="text-ink-quiet"> of {kpiText(progress.targetText, progress.unit)}</span>
+        {achieved !== null ? (
+          <span className={cn("ml-1.5 text-xs font-semibold tabular-nums", achieved >= 100 ? "text-tone-good-fg" : "text-tone-info-fg")}>
+            {formatNumber(achieved)}% achieved
           </span>
         ) : null}
-        {!strategy.owner && !strategy.nextReview ? <span className="text-ink-quiet">—</span> : null}
-      </td>
-    </tr>
+      </p>
+      {achieved !== null ? <Meter label={`${group.goal}: goal achieved`} percent={achieved} tone={achieved >= 100 ? "good" : "info"} /> : null}
+      <p className="text-[11px] text-ink-quiet">
+        {achieved === null ? "Nothing recorded yet · " : ""}
+        {progress.counted > 1 ? `${progress.counted} strategies added up` : "From 1 strategy"}
+        {progress.otherUnits.length > 0 ? ` · not added: ${progress.otherUnits.join(", ")}` : ""}
+      </p>
+    </div>
   );
 }
 
-const TH = "h-10 px-5 text-left text-xs font-medium text-ink-quiet whitespace-nowrap";
+// ---- List: goal › strategy › initiatives -------------------------------------
 
-export function StrategyRoadmap({ strategies, today, lastImport }: { strategies: Strategy[]; today: string; lastImport?: string | null }) {
+type OpenStrategy = (id: string) => void;
+
+function DetailsButton({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
+  return (
+    <Button variant="ghost" size="sm" className="shrink-0 text-ink-body" onClick={() => onOpen(strategy.id)}>
+      Details
+      <span className="sr-only"> of {strategy.name}</span>
+      <ChevronRight className="size-3.5" aria-hidden />
+    </Button>
+  );
+}
+
+/** A strategy as its name and initiatives; everything else is in the side panel. */
+function StrategyRow({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
+  return (
+    <li className="flex items-start gap-4 border-t border-line-soft py-3 pr-4 pl-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <button
+          type="button"
+          onClick={() => onOpen(strategy.id)}
+          className="w-fit rounded text-left text-sm font-semibold text-ink outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {strategy.name}
+        </button>
+        <InitiativeList strategy={strategy} />
+      </div>
+      <DetailsButton strategy={strategy} onOpen={onOpen} />
+    </li>
+  );
+}
+
+function GoalList({ goals, onOpen }: { goals: GoalGroup[]; onOpen: OpenStrategy }) {
+  return (
+    <div className="flex flex-col">
+      {goals.map((group) => (
+        <section key={group.goal} aria-label={group.goal} className="border-t-2 border-line first:border-t-0">
+          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 bg-tone-info-bg/30 px-5 py-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden />
+                <h3 className="text-[15px] font-semibold text-ink">{group.goal}</h3>
+                <Tag className="h-5 text-[11px]">{group.priority} goal</Tag>
+              </div>
+              <span className="pl-6 text-xs text-ink-quiet">
+                {group.strategies.length} {group.strategies.length === 1 ? "strategy" : "strategies"} · {group.initiatives.done} of{" "}
+                {group.initiatives.total} {group.initiatives.total === 1 ? "initiative" : "initiatives"} done
+              </span>
+            </div>
+            <GoalProgressSummary group={group} />
+          </header>
+          <ul>
+            {group.strategies.map((strategy) => (
+              <StrategyRow key={strategy.id} strategy={strategy} onOpen={onOpen} />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+// ---- Side panel: one strategy's details -------------------------------------
+
+function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 border-t border-border px-6 py-5">
+      <h3 className="text-xs font-semibold tracking-wide text-ink-quiet uppercase">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Fields({ items }: { items: readonly { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="grid gap-x-5 gap-y-3.5 sm:grid-cols-2">
+      {items.map((item) => (
+        <div key={item.label} className="flex min-w-0 flex-col gap-0.5">
+          <dt className="text-xs text-ink-quiet">{item.label}</dt>
+          <dd className="text-sm [overflow-wrap:anywhere] text-ink">{item.value || "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function StrategyDrawer({ strategy, today, onClose }: { strategy: Strategy | undefined; today: string; onClose: () => void }) {
+  const review = strategy ? reviewState(strategy.nextReview, today) : null;
+  const done = strategy ? strategy.initiatives.filter((initiative) => initiative.done).length : 0;
+  return (
+    <Sheet open={Boolean(strategy)} onOpenChange={(open) => (open ? null : onClose())}>
+      <SheetContent
+        side="right"
+        overlayClassName="bg-black/15 supports-backdrop-filter:backdrop-blur-none"
+        className="gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[520px]"
+      >
+        {strategy ? (
+          <>
+            <header className="flex flex-col gap-3 px-6 pt-6 pr-14 pb-5">
+              <div className="flex min-w-0 flex-col gap-1">
+                <SheetTitle className="text-xl leading-tight font-semibold text-ink [overflow-wrap:anywhere]">{strategy.name}</SheetTitle>
+                <SheetDescription className="text-sm text-ink-quiet">
+                  {strategy.goal} · {strategy.priority} goal
+                </SheetDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} />
+                {strategy.taskUrl ? (
+                  <Button variant="outline" size="sm" asChild>
+                    <a href={strategy.taskUrl} target="_blank" rel="noopener noreferrer">
+                      <ExternalLinkIcon aria-hidden />
+                      Open in Teamwork
+                      <span className="sr-only"> (new tab)</span>
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
+            </header>
+
+            <DetailSection title="KPI">
+              <KpiCell strategy={strategy} />
+            </DetailSection>
+
+            <DetailSection title="Work done">
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm text-ink tabular-nums">{strategy.workProgress === null ? "Not reported" : `${strategy.workProgress}% done`}</span>
+                {strategy.workProgress !== null ? (
+                  <Meter label={`${strategy.name}: work done`} percent={strategy.workProgress} tone={barKind(strategy.status) === "done" ? "good" : "info"} />
+                ) : null}
+              </div>
+            </DetailSection>
+
+            <DetailSection title={`Initiatives · ${done} of ${strategy.initiatives.length} done`}>
+              <InitiativeList strategy={strategy} />
+            </DetailSection>
+
+            <DetailSection title="Plan">
+              <Fields
+                items={[
+                  { label: "Owner", value: strategy.owner },
+                  { label: "Months", value: strategy.startDate ? monthsRange(strategy) : null },
+                  { label: "Start", value: strategy.startDate ? formatDate(strategy.startDate) : null },
+                  { label: "Due", value: strategy.endDate ? formatDate(strategy.endDate) : null },
+                  { label: "Duration", value: strategy.duration },
+                  {
+                    label: "Next review",
+                    value: strategy.nextReview ? (
+                      <span className={review === "overdue" ? "font-medium text-tone-critical-fg" : undefined}>
+                        {formatDate(strategy.nextReview)}
+                        {review === "overdue" ? " (overdue)" : ""}
+                      </span>
+                    ) : null,
+                  },
+                ]}
+              />
+              {strategy.updatedAt ? <p className="text-xs text-ink-quiet">Last changed in Teamwork {formatDateTime(strategy.updatedAt)}</p> : null}
+            </DetailSection>
+          </>
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+// ---- Board: strategies by status --------------------------------------------
+
+const COLUMNS: { kind: BarKind; name: string; tone: { row: string; label: string; count: string } }[] = [
+  {
+    kind: "planned",
+    name: "Planned",
+    tone: { row: "bg-tone-neutral-bg/60", label: "text-tone-neutral-fg", count: "bg-tone-neutral-bg text-tone-neutral-fg ring-1 ring-[#d1d5db]" },
+  },
+  {
+    kind: "active",
+    name: "In progress",
+    tone: { row: "bg-tone-info-bg/60", label: "text-tone-info-fg", count: "bg-tone-info-bg text-tone-info-fg ring-1 ring-[#b3dbff]" },
+  },
+  {
+    kind: "done",
+    name: "Done",
+    tone: { row: "bg-tone-good-bg/60", label: "text-tone-good-fg", count: "bg-tone-good-bg text-tone-good-fg ring-1 ring-[#86efac]" },
+  },
+  {
+    kind: "other",
+    name: "Other status",
+    tone: { row: "bg-tone-warning-bg/60", label: "text-tone-warning-fg", count: "bg-tone-warning-bg text-tone-warning-fg ring-1 ring-[#fcd34d]" },
+  },
+];
+
+function StrategyCard({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
+  const kind = barKind(strategy.status);
+  return (
+    <article className="flex flex-col gap-2 rounded-[10px] border border-input bg-card px-3 py-2.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Tag className="h-5 text-[11px]">{strategy.goal}</Tag>
+        {kind === "other" ? <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} /> : null}
+      </div>
+      <button
+        type="button"
+        onClick={() => onOpen(strategy.id)}
+        className="w-fit rounded text-left text-[13px] leading-[1.35] font-semibold text-ink outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {strategy.name}
+      </button>
+      <InitiativeList strategy={strategy} />
+      <div className="flex justify-end border-t border-line-soft pt-1.5">
+        <DetailsButton strategy={strategy} onOpen={onOpen} />
+      </div>
+    </article>
+  );
+}
+
+/** The strategies as columns by status, in Teamwork's order within each. "Other status" shows only when a strategy has one. */
+function StrategyBoard({ strategies, onOpen }: { strategies: Strategy[]; onOpen: OpenStrategy }) {
+  const sorted = [...strategies].sort((a, b) => a.sortOrder - b.sortOrder);
+  const columns = COLUMNS.map((column) => ({ ...column, items: sorted.filter((strategy) => barKind(strategy.status) === column.kind) })).filter(
+    (column) => column.kind !== "other" || column.items.length > 0,
+  );
+  return (
+    <div
+      role="region"
+      aria-label="Strategy board, scroll sideways on small screens"
+      tabIndex={0}
+      className="scroll-thin overflow-x-auto px-5 pt-4 pb-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+    >
+      <div className={cn("grid items-start gap-4", columns.length === 4 ? "min-w-[1000px] grid-cols-4" : "min-w-[760px] grid-cols-3")}>
+        {columns.map((column) => {
+          const headingId = `strategy-column-${column.kind}`;
+          return (
+            <section
+              key={column.kind}
+              aria-labelledby={headingId}
+              className="flex min-h-40 flex-col gap-2 rounded-xl border border-border bg-[#F9FAFB] p-2.5 dark:bg-muted/40"
+            >
+              <header className={cn("flex items-center gap-2 rounded-lg px-2.5 py-1.5", column.tone.row)}>
+                <h3 id={headingId} className={cn("text-xs font-bold tracking-[0.06em] uppercase", column.tone.label)}>
+                  {column.name}
+                </h3>
+                <span
+                  className={cn(
+                    "ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums",
+                    column.tone.count,
+                  )}
+                >
+                  {column.items.length}
+                  <span className="sr-only"> {column.items.length === 1 ? "strategy" : "strategies"}</span>
+                </span>
+              </header>
+              <ul className="flex flex-col gap-2">
+                {column.items.length === 0 ? (
+                  <li className="px-1 py-3.5 text-center text-xs text-ink-quiet">No strategies</li>
+                ) : (
+                  column.items.map((strategy) => (
+                    <li key={strategy.id}>
+                      <StrategyCard strategy={strategy} onOpen={onOpen} />
+                    </li>
+                  ))
+                )}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ---- Page -------------------------------------------------------------------
+
+type RoadmapView = "list" | "board";
+const VIEW_KEY = "rla.roadmap.view";
+
+export function StrategyRoadmap({
+  strategies,
+  today,
+  projectName,
+  projectUrl,
+}: {
+  strategies: Strategy[];
+  today: string;
+  /** "SEO Roadmap - RLA". */
+  projectName: string;
+  projectUrl: string;
+}) {
+  const [view, setView] = useState<RoadmapView>("list");
+  const [openId, setOpenId] = useState<string | null>(null);
+
+  // Remember the view on this browser. Storage can be blocked; the list is the fallback.
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after hydration, so server and client first render match
+      if (window.localStorage.getItem(VIEW_KEY) === "board") setView("board");
+    } catch {
+      // No storage: start on the list.
+    }
+  }, []);
+
+  function changeView(next: RoadmapView) {
+    setView(next);
+    try {
+      window.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // No storage: the choice lasts until the page is left.
+    }
+  }
+
   if (strategies.length === 0) {
     return (
       <EmptyState
         icon={Target}
-        title="No strategies imported yet"
-        description="No strategies have been imported yet. The SEO team adds them from the strategy sheet."
+        title="No strategies yet"
+        description={`Add a task list for each goal and a task for each strategy in the "${projectName}" project in Teamwork.`}
       />
     );
   }
   const summary = summarizeStrategies(strategies);
+  const goals = groupByGoal(strategies);
   const overdue = strategies.filter((strategy) => reviewState(strategy.nextReview, today) === "overdue").length;
+  const initiatives = strategies.flatMap((strategy) => strategy.initiatives);
+  const initiativesDone = initiatives.filter((initiative) => initiative.done).length;
+  const primary = goals.filter((group) => /^primary$/i.test(group.priority)).length;
 
   return (
     <>
       <MetricGrid>
         <MetricCard
-          tone="green"
-          label="Work done (average)"
-          value={summary.averageWork === null ? "—" : summary.averageWork}
-          suffix={summary.averageWork === null ? undefined : "%"}
-          footer={
-            summary.averageWork === null ? undefined : (
-              <Meter label="Average work done" percent={summary.averageWork} tone="good" />
-            )
-          }
-          detail="Across strategies that report it"
+          tone="blue"
+          label="Goals"
+          value={formatNumber(goals.length)}
+          detail={`${formatNumber(primary)} primary, ${formatNumber(goals.length - primary)} secondary`}
         />
         <MetricCard
-          tone="blue"
+          tone="green"
           label="Strategies"
           value={formatNumber(summary.completed)}
           suffix={`/${formatNumber(summary.total)} done`}
           detail={`${formatNumber(summary.inProgress)} in progress, ${formatNumber(summary.planned)} planned`}
         />
         <MetricCard
-          label="Goal achieved (average)"
-          value={summary.averageAchievement === null ? "—" : summary.averageAchievement}
-          suffix={summary.averageAchievement === null ? undefined : "%"}
-          detail={`${formatNumber(summary.measured)} strategies have a goal and value`}
+          label="Initiatives"
+          value={formatNumber(initiativesDone)}
+          suffix={`/${formatNumber(initiatives.length)} done`}
+          footer={
+            initiatives.length > 0 ? (
+              <Meter label="Initiatives done" percent={(initiativesDone / initiatives.length) * 100} tone="good" />
+            ) : undefined
+          }
+          detail="Subtasks completed in Teamwork"
         />
-        <MetricCard
-          tone="amber"
-          label="Reviews overdue"
-          value={formatNumber(overdue)}
-          detail="Next review date has passed"
-        />
+        <MetricCard tone="amber" label="Reviews overdue" value={formatNumber(overdue)} detail="Next review date has passed" />
       </MetricGrid>
 
       <Timeline strategies={strategies} today={today} />
 
       <Panel
         flush
-        id="initiatives"
-        title="Initiatives"
-        description={`From the RLA SEO strategy sheet${lastImport ? `, updated ${formatDate(lastImport)}` : ""}. Achieved is the current value divided by the monthly goal; a range such as 40–50 counts from its lower end. Work done is the team's own estimate.`}
+        id="goals"
+        title="Goals, strategies and initiatives"
+        description={
+          <>
+            Open a strategy for its KPI, work done, owner and review date. Live from{" "}
+            <ExternalLink href={projectUrl} className="font-medium">
+              {projectName}
+            </ExternalLink>{" "}
+            in Teamwork.
+          </>
+        }
+        actions={
+          <SegmentedControl
+            label="Roadmap view"
+            value={view}
+            onChange={changeView}
+            options={[
+              { value: "list", label: "List", icon: List },
+              { value: "board", label: "Board", icon: KanbanSquare },
+            ]}
+          />
+        }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px] border-collapse text-sm">
-            <caption className="sr-only">SEO strategies by priority and goal</caption>
-            <thead className="bg-surface-subtle">
-              <tr className="border-y border-line">
-                <th scope="col" className={TH}>Initiative</th>
-                <th scope="col" className={TH}>Status</th>
-                <th scope="col" className={TH}>Work done</th>
-                <th scope="col" className={TH}>Monthly goal</th>
-                <th scope="col" className={TH}>Months</th>
-                <th scope="col" className={TH}>Owner and review</th>
-              </tr>
-            </thead>
-            {groupStrategies(strategies).flatMap((group) =>
-              group.goals.map((goal) => (
-                <tbody key={`${group.priority}/${goal.goalType}`}>
-                  <tr className="border-t border-line bg-surface-subtle">
-                    <th colSpan={6} scope="rowgroup" className="h-9 px-5 text-left">
-                      <span className="text-xs font-semibold tracking-[0.04em] text-ink-body uppercase">
-                        {group.priority} goals
-                      </span>
-                      <Tag className="mx-2 align-middle">{goal.goalType}</Tag>
-                      <span className="text-xs font-normal text-ink-quiet tabular-nums">{goal.items.length}</span>
-                    </th>
-                  </tr>
-                  {goal.items.map((strategy) => (
-                    <InitiativeRow key={strategy.id} strategy={strategy} today={today} />
-                  ))}
-                </tbody>
-              )),
-            )}
-          </table>
-        </div>
+        {view === "board" ? <StrategyBoard strategies={strategies} onOpen={setOpenId} /> : <GoalList goals={goals} onOpen={setOpenId} />}
       </Panel>
+
+      <StrategyDrawer strategy={strategies.find((strategy) => strategy.id === openId)} today={today} onClose={() => setOpenId(null)} />
+
     </>
   );
 }

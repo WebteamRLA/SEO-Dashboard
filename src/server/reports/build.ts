@@ -84,7 +84,7 @@ async function buildReport(month: MonthKey, range: DateRange, previousRange: Dat
     section("Teamwork", async () => workSection((await getWorkTrackerData()).tasks, range, previousRange)),
     section("strategies", async () => {
       const strategies = await getStrategies();
-      if (strategies.length === 0) throw new Error("No strategies imported yet.");
+      if (strategies.length === 0) throw new Error("The SEO Roadmap project in Teamwork has no strategies yet.");
       return strategySection(strategies);
     }),
   ]);
