@@ -1,6 +1,6 @@
 /**
  * The Google sources an admin can connect with a Google account on
- * Settings › Integration, instead of the service account in the server
+ * Settings › Integrations, instead of the service account in the server
  * settings. Shared by the server and the browser: no secrets here.
  */
 export type GoogleSourceId = "search-console" | "analytics";

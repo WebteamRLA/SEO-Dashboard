@@ -31,7 +31,7 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
 const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} label={label} />;
 const capitalize = (text: string) => `${text[0]!.toUpperCase()}${text.slice(1)}`;
 
-/** Settings › Integration › Search Console or GA4: connect a Google account, pick what it shows, or disconnect. */
+/** Settings › Integrations › Search Console or GA4: connect a Google account, pick what it shows, or disconnect. */
 export function GoogleConnectionPage({ source, settings }: { source: GoogleSourceId; settings: GoogleSourceSettings }) {
   const { name, short, target, usedBy } = GOOGLE_SOURCES[source];
   const { canManage, canConnect, serverTarget, connection, targets } = settings;

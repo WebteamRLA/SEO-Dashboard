@@ -48,7 +48,7 @@ set up shows "Not connected yet"; one that fails shows the reason. Neither break
 ## Connecting Search Console and GA4 from the dashboard
 
 Admins can change either source without touching the server settings, on
-**Settings › Integration**: `/settings/integrations/search-console` and
+**Settings › Integrations**: `/settings/integrations/search-console` and
 `/settings/integrations/google-analytics`. Each source is set on its own, so they can use
 different Google accounts.
 

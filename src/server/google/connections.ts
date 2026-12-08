@@ -12,7 +12,7 @@ import { serviceAccountToken } from "./service-account";
  *
  * - nothing saved: the service account in the server settings
  *   (GOOGLE_SERVICE_ACCOUNT_KEY, with GSC_SITE_URL or GA4_PROPERTY_ID), as before;
- * - "account": a Google account an admin connected on Settings › Integration,
+ * - "account": a Google account an admin connected on Settings › Integrations,
  *   with its refresh token encrypted, and the site or property they chose;
  * - "off": an admin disconnected it. The server settings do not take over
  *   again until an admin connects an account or switches back.
@@ -128,12 +128,12 @@ async function googleAccess(source: GoogleSourceId): Promise<GoogleAccess> {
   const stored = await read(source);
   const { label } = SOURCES[source];
   if (stored?.mode === "off") {
-    throw new GoogleConfigError(`${label} was disconnected. An admin can connect it again in Settings › Integration.`);
+    throw new GoogleConfigError(`${label} was disconnected. An admin can connect it again in Settings › Integrations.`);
   }
   if (stored?.mode === "account") {
     if (!stored.target) {
       const noun = source === "search-console" ? "site" : "property";
-      throw new GoogleConfigError(`${label} is connected, but no ${noun} is chosen yet. An admin can choose one in Settings › Integration.`);
+      throw new GoogleConfigError(`${label} is connected, but no ${noun} is chosen yet. An admin can choose one in Settings › Integrations.`);
     }
     return { target: stored.target, via: "google-account", token: (fresh) => accountToken(source, stored, fresh) };
   }

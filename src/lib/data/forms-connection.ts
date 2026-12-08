@@ -28,7 +28,7 @@ export interface FormsSettings {
   forms: ReceivedForm[];
 }
 
-/** Settings › Integration › Website forms: where forms are sent and which secret they need. */
+/** Settings › Integrations › Website forms: where forms are sent and which secret they need. */
 export async function getFormsSettings(): Promise<FormsSettings> {
   const user = await requireSessionUser();
   const db = createDb();

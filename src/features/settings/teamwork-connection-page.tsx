@@ -31,7 +31,7 @@ const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} labe
 const host = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/.*$/, "");
 const project = (chosen: TeamworkProject | null) => (chosen ? `${chosen.name} (${chosen.id})` : "Not chosen yet");
 
-/** Settings › Integration › Teamwork: connect a Teamwork site with an API key, choose its projects, or disconnect. */
+/** Settings › Integrations › Teamwork: connect a Teamwork site with an API key, choose its projects, or disconnect. */
 export function TeamworkConnectionPage({ settings }: { settings: TeamworkSettings }) {
   const { canManage, server, connection, projects } = settings;
   const account = connection?.mode === "account" ? connection : null;

@@ -9,7 +9,7 @@ import { createSealer } from "@/server/secrets/seal";
  * The secret the website's Fluent Forms webhook must send, kept in application_setting:
  *
  * - nothing saved: FLUENT_FORMS_WEBHOOK_SECRET in the server settings, as before;
- * - "secret": a secret an admin created on Settings › Integration, encrypted;
+ * - "secret": a secret an admin created on Settings › Integrations, encrypted;
  * - "off": an admin disconnected the website forms. Forms are refused, and
  *   the server settings do not take over until an admin switches back.
  */

@@ -18,7 +18,7 @@ import { Prisma } from "@/generated/prisma/client";
  * - Elementor Pro Forms (Actions After Submit > Webhook), at /api/leads/elementor.
  *
  * Public, so it is guarded by a shared secret sent in the `X-Webhook-Secret`
- * header: the one an admin created on Settings › Integration, otherwise
+ * header: the one an admin created on Settings › Integrations, otherwise
  * FLUENT_FORMS_WEBHOOK_SECRET. Both form plugins use the same secret. Each
  * entry is stored once: a resent webhook refreshes the same row.
  *

@@ -16,7 +16,7 @@ export interface TeamworkSettings {
   projects: { status: "ok"; list: TeamworkProject[] } | { status: "error"; message: string } | null;
 }
 
-/** Settings › Integration › Teamwork: how Teamwork is connected and, for a key saved here, its projects. */
+/** Settings › Integrations › Teamwork: how Teamwork is connected and, for a key saved here, its projects. */
 export async function getTeamworkSettings(): Promise<TeamworkSettings> {
   const user = await requireSessionUser();
   const canManage = user.role === "admin";

@@ -59,7 +59,7 @@ function elementorPlugin(address: string): string {
 
 const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} label={label} />;
 
-/** Settings › Integration › Website forms: the webhook address, its secret, and disconnecting. */
+/** Settings › Integrations › Website forms: the webhook address, its secret, and disconnecting. */
 export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
   const { canManage, serverSecret, connection, webhookAddress, elementorAddress, lastSubmissionAt, forms } = settings;
   const created = connection?.mode === "secret" ? connection : null;

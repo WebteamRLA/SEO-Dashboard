@@ -25,7 +25,7 @@ function serverTarget(source: GoogleSourceId): string | null {
   return id ? `Property ${id}` : null;
 }
 
-/** Settings › Integration › Search Console or GA4: how it is connected and, for a Google account, what it can read. */
+/** Settings › Integrations › Search Console or GA4: how it is connected and, for a Google account, what it can read. */
 export async function getGoogleSourceSettings(source: GoogleSourceId): Promise<GoogleSourceSettings> {
   const user = await requireSessionUser();
   const connection = await getGoogleConnection(source);

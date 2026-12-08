@@ -106,7 +106,7 @@ async function tokenCall(config: GoogleOAuthConfig, form: Record<string, string>
     // Google's error code ("invalid_grant") never holds a token.
     throw new GoogleOAuthError(
       json?.error === "invalid_grant"
-        ? "Google no longer accepts the connected Google account. An admin can connect it again in Settings › Integration."
+        ? "Google no longer accepts the connected Google account. An admin can connect it again in Settings › Integrations."
         : `Google refused the sign-in (${response.status}${json?.error ? ` ${json.error}` : ""}).`,
       json?.error === "invalid_grant",
     );
