@@ -127,7 +127,7 @@ export function addQuestion(config: AiVisibilityConfig, rawText: string, rawTopi
   const id = questionId(text);
   if (config.questions.some((question) => question.id === id)) return { ok: false, error: "That question is already on the list." };
   if (config.questions.length >= MAX_QUESTIONS) {
-    return { ok: false, error: `The list is full (${MAX_QUESTIONS} questions). Remove one in Settings › AI visibility first.` };
+    return { ok: false, error: `The list is full (${MAX_QUESTIONS} questions).` };
   }
   const question: BuyerQuestion = { id, text, topic: clean(rawTopic, MAX_TOPIC_CHARS) || "Other" };
   return { ok: true, config: { ...config, questions: [...config.questions, question] }, question };

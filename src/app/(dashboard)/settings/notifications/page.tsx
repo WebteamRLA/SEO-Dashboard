@@ -6,7 +6,8 @@ import { getNotificationPreferences } from "@/lib/data/operations";
 export const metadata: Metadata = { title: "Notifications" };
 
 export default async function NotificationsPage() {
-  const preferences = await getNotificationPreferences();
+  // Events that are not built yet stay out of the list until they are.
+  const preferences = (await getNotificationPreferences()).filter((preference) => preference.available);
   return (
     <Panel
       id="notifications"

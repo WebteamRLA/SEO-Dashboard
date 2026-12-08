@@ -259,7 +259,7 @@ async function check(stopStartingAt: number): Promise<Outcome> {
   const access = getAiCheckAccess();
   if (!access) return { status: "error", error: "The AI check is not connected yet: TREG_TOKEN is not set." };
   const { config } = await getAiVisibilityConfig();
-  if (config.questions.length === 0) return { status: "error", error: "There are no buyer questions to ask. Add some in Settings › AI visibility." };
+  if (config.questions.length === 0) return { status: "error", error: "There are no buyer questions to ask. Add some under Buyer questions on the AI visibility page." };
 
   const shared: Shared = { fatal: null };
   const runs = await Promise.all(

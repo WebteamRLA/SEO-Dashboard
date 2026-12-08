@@ -24,7 +24,7 @@ export function CheckStatus({ data }: { data: AiVisibilityData }) {
     notices.push(
       <Notice key="setup" icon={<Info className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}>
         <span className="font-medium text-ink">The weekly AI check is not connected yet.</span> It asks ChatGPT, Perplexity, Claude, Gemini and
-        Google AI the {data.nextQuestions} buyer questions from Settings › AI visibility through treg.to. Add TREG_TOKEN to turn it on.
+        Google AI the {data.nextQuestions} buyer questions through treg.to. Add TREG_TOKEN to turn it on.
         Visits from AI tools below are live from GA4 already.
       </Notice>,
     );

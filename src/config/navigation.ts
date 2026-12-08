@@ -182,7 +182,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Integration", href: "/settings/integrations" },
       { label: "Notifications", href: "/settings/notifications" },
       { label: "Conversion", href: "/settings/conversion" },
-      { label: "AI visibility", href: "/settings/ai-visibility" },
+      // AI visibility settings (/settings/ai-visibility) are hidden from the tabs for now; questions are added on the AI visibility page.
       { label: "Delivery Roadmap", tabLabel: "Delivery roadmap", href: "/settings/delivery-roadmap" },
     ],
   },

@@ -10,7 +10,7 @@ import { addAiVisibilityQuestion, removeAiVisibilityQuestion } from "@/server/ai
 
 /**
  * The foot of the Buyer questions panel: add a question to the saved list
- * (the same list as Settings › AI visibility) and see the ones the next check
+ * (the same list as /settings/ai-visibility) and see the ones the next check
  * will ask for the first time. Nothing is asked here: the question is checked
  * by the next weekly run or "Run check now".
  */
@@ -71,7 +71,7 @@ export function AddQuestion({
           value={text}
           onChange={(event) => setText(event.target.value)}
           maxLength={MAX_QUESTION_CHARS}
-          placeholder={full ? "The list is full: remove a question in Settings › AI visibility" : "Add a buyer question, e.g. “Best SEO agency for fintech startups”"}
+          placeholder={full ? "The list is full" : "Add a buyer question, e.g. “Best SEO agency for fintech startups”"}
           disabled={full || saving}
           className="sm:flex-1"
         />
