@@ -117,6 +117,30 @@ export function parseAiVisibilityConfig(value: unknown): AiVisibilityConfig | nu
   return { brand, competitors: competitors.slice(0, MAX_COMPETITORS), questions: questions.slice(0, MAX_QUESTIONS) };
 }
 
+export type QuestionEdit = { ok: true; config: AiVisibilityConfig; question: BuyerQuestion } | { ok: false; error: string };
+
+/** Adds one buyer question to the end of the list, under a topic ("Other" when empty). */
+export function addQuestion(config: AiVisibilityConfig, rawText: string, rawTopic: string): QuestionEdit {
+  const text = rawText.replace(/\s+/g, " ").trim().replace(/^["“”']+|["“”']+$/g, "").trim();
+  if (!text) return { ok: false, error: "Type a question first." };
+  if (text.length > MAX_QUESTION_CHARS) return { ok: false, error: `A question can be at most ${MAX_QUESTION_CHARS} characters.` };
+  const id = questionId(text);
+  if (config.questions.some((question) => question.id === id)) return { ok: false, error: "That question is already on the list." };
+  if (config.questions.length >= MAX_QUESTIONS) {
+    return { ok: false, error: `The list is full (${MAX_QUESTIONS} questions). Remove one in Settings › AI visibility first.` };
+  }
+  const question: BuyerQuestion = { id, text, topic: clean(rawTopic, MAX_TOPIC_CHARS) || "Other" };
+  return { ok: true, config: { ...config, questions: [...config.questions, question] }, question };
+}
+
+/** Removes one buyer question; past checks keep their own copy of it. */
+export function removeQuestion(config: AiVisibilityConfig, id: string): QuestionEdit {
+  const question = config.questions.find((item) => item.id === id);
+  if (!question) return { ok: false, error: "That question is no longer on the list." };
+  if (config.questions.length === 1) return { ok: false, error: "The check needs at least one question." };
+  return { ok: true, config: { ...config, questions: config.questions.filter((item) => item.id !== id) }, question };
+}
+
 const Q = (topic: string, ...texts: string[]) => texts.map((text) => ({ text, topic }));
 
 /**

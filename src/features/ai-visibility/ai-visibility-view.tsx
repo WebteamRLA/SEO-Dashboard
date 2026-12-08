@@ -14,6 +14,7 @@ import { formatDayShort, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tileChange } from "@/features/traffic/delta";
 import { shortenMiddle } from "@/features/traffic/paths";
+import { AddQuestion } from "./add-question";
 import { ToolLogo } from "./tool-logo";
 
 /** Questions listed before "Show all". */
@@ -374,6 +375,15 @@ export function AiVisibilityView({
                 </button>
               ) : null}
             </div>
+            {data.canEditQuestions ? (
+              <AddQuestion
+                topics={data.questionTopics}
+                defaultTopic={topics.includes(filter) ? filter : null}
+                pending={data.pendingQuestions}
+                full={data.questionsFull}
+                canRun={data.canRun}
+              />
+            ) : null}
           </Panel>
 
           <Panel flush title="Pages AI tools cite" description={`Pages on the site that AI answers link to as a source · Latest check ${formatDayShort(snapshot.date)}`}>

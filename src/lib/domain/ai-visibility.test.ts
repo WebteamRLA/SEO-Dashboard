@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  addQuestion,
   buildAiVisibilityView,
+  MAX_QUESTIONS,
+  removeQuestion,
   DEFAULT_AI_VISIBILITY_CONFIG,
   mentions,
   ownPage,
@@ -164,5 +167,49 @@ describe("buildAiVisibilityView", () => {
     const view = buildAiVisibilityView([], { from: "2026-11-01", to: "2026-11-30" }, "2026-11-15");
     expect(view.snapshot).toBeNull();
     expect(view.trackingSince).toBeNull();
+  });
+});
+
+describe("addQuestion", () => {
+  const config = DEFAULT_AI_VISIBILITY_CONFIG;
+
+  it("adds a cleaned question at the end, under its topic", () => {
+    const edit = addQuestion(config, '  “Best SEO agency   for fintech startups”  ', "Industries");
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.question).toEqual({ id: questionId("Best SEO agency for fintech startups"), text: "Best SEO agency for fintech startups", topic: "Industries" });
+    expect(edit.config.questions).toHaveLength(config.questions.length + 1);
+    expect(edit.config.questions.at(-1)).toEqual(edit.question);
+    expect(config.questions).toHaveLength(DEFAULT_AI_VISIBILITY_CONFIG.questions.length);
+  });
+
+  it("files a question with no topic under Other", () => {
+    const edit = addQuestion(config, "Who builds SaaS pricing pages?", " ");
+    expect(edit.ok && edit.question.topic).toBe("Other");
+  });
+
+  it("refuses an empty, duplicate or too long question, and a full list", () => {
+    expect(addQuestion(config, "   ", "Cost")).toEqual({ ok: false, error: "Type a question first." });
+    expect(addQuestion(config, config.questions[0]!.text.toUpperCase(), "Cost")).toEqual({ ok: false, error: "That question is already on the list." });
+    expect(addQuestion(config, "x".repeat(301), "Cost").ok).toBe(false);
+    const full = { ...config, questions: Array.from({ length: MAX_QUESTIONS }, (_, i) => ({ id: questionId(`q${i}`), text: `q${i}`, topic: "Other" })) };
+    expect(addQuestion(full, "One more?", "Other").ok).toBe(false);
+  });
+});
+
+describe("removeQuestion", () => {
+  it("removes the question with that id", () => {
+    const target = DEFAULT_AI_VISIBILITY_CONFIG.questions[3]!;
+    const edit = removeQuestion(DEFAULT_AI_VISIBILITY_CONFIG, target.id);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.config.questions.some((question) => question.id === target.id)).toBe(false);
+    expect(edit.config.questions).toHaveLength(DEFAULT_AI_VISIBILITY_CONFIG.questions.length - 1);
+  });
+
+  it("refuses an unknown id and the last question", () => {
+    expect(removeQuestion(DEFAULT_AI_VISIBILITY_CONFIG, "nope").ok).toBe(false);
+    const one = { ...DEFAULT_AI_VISIBILITY_CONFIG, questions: DEFAULT_AI_VISIBILITY_CONFIG.questions.slice(0, 1) };
+    expect(removeQuestion(one, one.questions[0]!.id).ok).toBe(false);
   });
 });

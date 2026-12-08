@@ -1,8 +1,8 @@
 import "server-only";
 import type { DateRange } from "@/lib/date-range";
-import { buildAiVisibilityView, type AiCheckResult, type AiVisibilityView, type AnswerExcerpts, type StoredCheck } from "@/lib/domain/ai-visibility";
+import { buildAiVisibilityView, MAX_QUESTIONS, type AiCheckResult, type AiVisibilityView, type AnswerExcerpts, type BuyerQuestion, type StoredCheck } from "@/lib/domain/ai-visibility";
 import type { ISODate } from "@/lib/types";
-import { getAiVisibilityConfig, getDataForSeoLogin } from "@/server/ai-visibility/config";
+import { getAiCheckAccess, getAiVisibilityConfig } from "@/server/ai-visibility/config";
 import { STALE_RUN_MS } from "@/server/ai-visibility/jobs";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
@@ -14,7 +14,7 @@ const MAX_CHECKS = 110;
 
 export interface AiVisibilityData {
   view: AiVisibilityView;
-  /** DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are set. */
+  /** TREG_TOKEN (or the DataForSEO login) is set. */
   connected: boolean;
   running: boolean;
   /** The newest check failed after the latest good one. */
@@ -24,6 +24,14 @@ export interface AiVisibilityData {
   /** Questions the next check will ask (from Settings). */
   nextQuestions: number;
   canRun: boolean;
+  /** Admins and managers may add and remove buyer questions. */
+  canEditQuestions: boolean;
+  /** Saved questions the check on show has not asked yet (newly added), in list order. */
+  pendingQuestions: BuyerQuestion[];
+  /** Topics of the saved questions, in list order: the choices when adding one. */
+  questionTopics: string[];
+  /** The saved list is at its limit, so no question can be added. */
+  questionsFull: boolean;
 }
 
 export async function getAiVisibility(range: DateRange, today: ISODate): Promise<AiVisibilityData> {
@@ -53,6 +61,7 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
       ? (((await db.aiVisibilityRun.findUnique({ where: { id: snapshotId }, select: { excerpts: true } }))?.excerpts ?? null) as AnswerExcerpts | null)
       : null;
     const view = buildAiVisibilityView(checks, range, today, () => excerpts);
+    const asked = new Set(view.questions.map((question) => question.id));
 
     // A row still "running" past the time limit died with its function; it is only marked failed by the next run.
     const isStale = (row: (typeof newest)[number]) => row.status === "running" && Date.now() - row.startedAt.getTime() >= STALE_RUN_MS;
@@ -70,12 +79,16 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
 
     return {
       view,
-      connected: getDataForSeoLogin() !== null,
+      connected: getAiCheckAccess() !== null,
       running: ended.some((row) => row.status === "running"),
       error,
       lastFinishedAt: (failed?.finishedAt ?? null)?.toISOString() ?? null,
       nextQuestions: config.questions.length,
       canRun: user.role === "admin",
+      canEditQuestions: user.role === "admin" || user.role === "manager",
+      pendingQuestions: config.questions.filter((question) => !asked.has(question.id)),
+      questionTopics: [...new Set(config.questions.map((question) => question.topic))],
+      questionsFull: config.questions.length >= MAX_QUESTIONS,
     };
   } finally {
     await releaseDb(db);
