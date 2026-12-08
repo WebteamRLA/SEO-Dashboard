@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { RoadmapItem, Task } from "@/lib/types";
+import type { Task } from "@/lib/types";
 import {
-  computeRoadmapProgress,
   countTasks,
   countTasksByCategory,
-  resolveRoadmap,
   taskInPeriod,
   taskProgress,
   toProgress,
@@ -24,10 +22,6 @@ function task(id: string, status: Task["status"], overrides: Partial<Task> = {})
     completedDate: status === "completed" ? "2026-10-18" : null,
     ...overrides,
   };
-}
-
-function item(id: string, taskIds: string[], month = "2026-10"): RoadmapItem {
-  return { id, title: id, category: "Technical SEO", month, taskIds };
 }
 
 describe("toProgress", () => {
@@ -62,42 +56,6 @@ describe("countTasksByCategory", () => {
 
   it("returns nothing for no tasks", () => {
     expect(countTasksByCategory([])).toEqual([]);
-  });
-});
-
-describe("resolveRoadmap", () => {
-  it("completes an item only when every linked task is completed", () => {
-    const tasks = [task("a", "completed"), task("b", "in-progress")];
-    const [partial, done] = resolveRoadmap([item("x", ["a", "b"]), item("y", ["a"])], tasks);
-    expect(partial).toMatchObject({ status: "pending", progress: { percent: 50 } });
-    expect(done).toMatchObject({ status: "completed", progress: { percent: 100 } });
-  });
-
-  it("treats an item with no tasks as pending, not complete", () => {
-    const [empty] = resolveRoadmap([item("x", [])], []);
-    expect(empty).toMatchObject({ status: "pending", progress: { percent: 0 } });
-  });
-
-  it("ignores task ids that no longer exist", () => {
-    const [resolved] = resolveRoadmap([item("x", ["a", "gone"])], [task("a", "completed")]);
-    expect(resolved).toMatchObject({ status: "completed", progress: { total: 1 } });
-  });
-});
-
-describe("computeRoadmapProgress", () => {
-  const tasks = [task("a", "completed"), task("b", "todo")];
-  const items = resolveRoadmap(
-    [item("oct-done", ["a"]), item("oct-open", ["b"]), item("nov-open", [], "2026-11")],
-    tasks,
-  );
-
-  it("measures the whole year when no month is given", () => {
-    expect(computeRoadmapProgress(items)).toMatchObject({ completed: 1, total: 3, percent: 33 });
-  });
-
-  it("scopes to a single month", () => {
-    expect(computeRoadmapProgress(items, "2026-10")).toMatchObject({ completed: 1, total: 2 });
-    expect(computeRoadmapProgress(items, "2026-11")).toMatchObject({ completed: 0, total: 1 });
   });
 });
 

@@ -4,14 +4,14 @@ import { toMonthKey } from "@/lib/month";
 import { REFERENCE_DATE } from "./calendar";
 import { leads } from "./leads";
 import { deliveryModules } from "./operations";
-import { roadmapItems, tasks } from "./work";
+import { tasks } from "./work";
 
 /** Sample data must never show something impossible, even in a preview. */
 describe("sample data invariants", () => {
   const today = `${REFERENCE_DATE}T23:59:59.999Z`;
 
   it("uses unique ids", () => {
-    for (const ids of [leads.map((l) => l.id), tasks.map((t) => t.id), roadmapItems.map((r) => r.id)]) {
+    for (const ids of [leads.map((l) => l.id), tasks.map((t) => t.id)]) {
       expect(new Set(ids).size).toBe(ids.length);
     }
   });
@@ -63,15 +63,6 @@ describe("sample data invariants", () => {
       expect(toMonthKey(task.dueDate)).toBe(task.month);
       expect(task.completedDate !== null).toBe(task.status === "completed");
       if (task.completedDate) expect(task.completedDate <= REFERENCE_DATE).toBe(true);
-    }
-  });
-
-  it("links roadmap items only to tasks in the same month and category", () => {
-    const byId = new Map(tasks.map((task) => [task.id, task]));
-    for (const item of roadmapItems) {
-      for (const id of item.taskIds) {
-        expect(byId.get(id)).toMatchObject({ month: item.month, category: item.category });
-      }
     }
   });
 

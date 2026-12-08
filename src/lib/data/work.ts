@@ -1,11 +1,10 @@
 import "server-only";
 import { requireSessionUser } from "@/server/auth/session";
-import { resolveRoadmap } from "@/lib/domain/progress";
 import { fetchSeoProjectTasks } from "@/server/teamwork/client";
 import { mapTeamworkTasks } from "@/server/teamwork/map";
 import { getTeamworkConfig } from "@/server/teamwork/config";
-import type { MonthKey, RoadmapItemWithProgress, Task } from "@/lib/types";
-import { roadmapItems, tasks } from "@/mocks/work";
+import type { MonthKey, Task } from "@/lib/types";
+import { tasks } from "@/mocks/work";
 
 export async function getTasks(): Promise<Task[]> {
   await requireSessionUser();
@@ -34,8 +33,3 @@ export async function getWorkTrackerData(): Promise<WorkTrackerData> {
   return mapTeamworkTasks(response.tasks, response.included, projectName, (await getTeamworkConfig()).baseUrl);
 }
 
-/** Roadmap items with status and progress derived from their linked tasks. */
-export async function getRoadmap(): Promise<RoadmapItemWithProgress[]> {
-  await requireSessionUser();
-  return resolveRoadmap(roadmapItems, tasks);
-}

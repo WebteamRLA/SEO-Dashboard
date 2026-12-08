@@ -1,4 +1,4 @@
-import type { MonthKey, RoadmapItem, Task, TaskCategory, TaskStatus } from "@/lib/types";
+import type { MonthKey, Task, TaskCategory, TaskStatus } from "@/lib/types";
 import { TASK_CATEGORIES } from "@/lib/types";
 import { ACTIVE_MONTHS, REFERENCE_DATE, STRATEGY_MONTHS } from "./calendar";
 import { createRandom, pad } from "./seed";
@@ -32,15 +32,6 @@ const TECHNICAL_THEMES = [
   "JavaScript rendering check",
   "hreflang and indexation review",
 ] as const;
-
-const ROADMAP_TITLES: Record<TaskCategory, (topic: string, technical: string) => string> = {
-  "Blog Writing": (topic) => `Publish ${topic} pillar content`,
-  "Landing Pages": (topic) => `Launch ${topic} service page`,
-  "Technical SEO": (_, technical) => `Complete ${technical}`,
-  "Keyword Research": (topic) => `Map ${topic} keyword cluster`,
-  "On-Page": (topic) => `Optimize ${topic} pages`,
-  "Content Updates": (topic) => `Refresh ${topic} content`,
-};
 
 const TASK_TEMPLATES: Record<TaskCategory, readonly ((topic: string, technical: string) => string)[]> = {
   "Blog Writing": [
@@ -100,13 +91,9 @@ function buildMonth(monthIndex: number, random: ReturnType<typeof createRandom>)
   const topic = TOPICS[monthIndex % TOPICS.length] as string;
   const technical = TECHNICAL_THEMES[monthIndex % TECHNICAL_THEMES.length] as string;
   const tasks: Task[] = [];
-  const items: RoadmapItem[] = [];
   const isActive = ACTIVE_MONTHS.includes(month);
 
   TASK_CATEGORIES.forEach((category) => {
-    const itemId = `roadmap-${month}-${category.toLowerCase().replace(/[^a-z]+/g, "-")}`;
-    const taskIds: string[] = [];
-
     if (isActive) {
       TASK_TEMPLATES[category].forEach((template, templateIndex) => {
         // Workload varies by month, but every category keeps at least one task.
@@ -133,24 +120,15 @@ function buildMonth(monthIndex: number, random: ReturnType<typeof createRandom>)
           // Work can never be finished after the sample data's "today".
           completedDate: completed ? (finished > REFERENCE_DATE ? REFERENCE_DATE : finished) : null,
         });
-        taskIds.push(id);
       });
     }
 
-    items.push({
-      id: itemId,
-      title: ROADMAP_TITLES[category](topic, technical),
-      category,
-      month,
-      taskIds,
-    });
   });
 
-  return { tasks, items };
+  return { tasks };
 }
 
 const random = createRandom(20260101);
 const months = STRATEGY_MONTHS.map((_, index) => buildMonth(index, random));
 
 export const tasks: Task[] = months.flatMap((month) => month.tasks);
-export const roadmapItems: RoadmapItem[] = months.flatMap((month) => month.items);

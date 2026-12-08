@@ -1,13 +1,5 @@
 import { isWithin, type DateRange } from "@/lib/date-range";
-import type {
-  CategoryCount,
-  MonthKey,
-  Progress,
-  RoadmapItem,
-  RoadmapItemWithProgress,
-  Task,
-  TaskCounts,
-} from "@/lib/types";
+import type { CategoryCount, Progress, Task, TaskCounts } from "@/lib/types";
 
 /**
  * Whether a task belongs to a reporting period: a completed task by the day it
@@ -66,46 +58,5 @@ export function countTasksByCategory(tasks: readonly Task[]): CategoryCount[] {
   }
   return [...byCategory.values()].sort(
     (a, b) => b.total - a.total || a.category.localeCompare(b.category),
-  );
-}
-
-/**
- * Derives an item's progress from its linked tasks, so the roadmap can never
- * disagree with the work tracker. An item with no tasks yet is pending at 0%.
- */
-export function resolveRoadmapItem(
-  item: RoadmapItem,
-  tasksById: ReadonlyMap<string, Task>,
-): RoadmapItemWithProgress {
-  const linked = item.taskIds.flatMap((id) => {
-    const task = tasksById.get(id);
-    return task ? [task] : [];
-  });
-  const completed = linked.filter((task) => task.status === "completed").length;
-  const progress = toProgress(completed, linked.length);
-  return {
-    ...item,
-    progress,
-    status: linked.length > 0 && completed === linked.length ? "completed" : "pending",
-  };
-}
-
-export function resolveRoadmap(
-  items: readonly RoadmapItem[],
-  tasks: readonly Task[],
-): RoadmapItemWithProgress[] {
-  const tasksById = new Map(tasks.map((task) => [task.id, task]));
-  return items.map((item) => resolveRoadmapItem(item, tasksById));
-}
-
-/** Share of roadmap items fully completed, optionally within one month. */
-export function computeRoadmapProgress(
-  items: readonly RoadmapItemWithProgress[],
-  month?: MonthKey,
-): Progress {
-  const scoped = month ? items.filter((item) => item.month === month) : items;
-  return toProgress(
-    scoped.filter((item) => item.status === "completed").length,
-    scoped.length,
   );
 }

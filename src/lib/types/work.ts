@@ -1,4 +1,4 @@
-import type { ISODate, MonthKey, Progress } from "./common";
+import type { ISODate, MonthKey } from "./common";
 
 export const TASK_STATUSES = ["todo", "in-progress", "completed"] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
@@ -45,18 +45,4 @@ export interface CategoryCount {
   category: string;
   total: number;
   completed: number;
-}
-
-/** A strategy roadmap item. Its progress is derived from its linked tasks. */
-export interface RoadmapItem {
-  id: string;
-  title: string;
-  category: TaskCategory;
-  month: MonthKey;
-  taskIds: string[];
-}
-
-export interface RoadmapItemWithProgress extends RoadmapItem {
-  status: "completed" | "pending";
-  progress: Progress;
 }
