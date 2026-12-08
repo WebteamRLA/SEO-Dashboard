@@ -10,11 +10,46 @@ export const FORMS_SETTINGS = "/settings/integrations/website-forms";
 /** The name a form gets when its webhook sends none (see toSubmission). */
 export const UNNAMED_FORM = "Website form";
 
-/** A form the dashboard has received entries from. */
+/** Who "tagged" a lead that came in through a lead form, as shown in Leads' "Tagged by". */
+export const AUTO_LEAD_TAGGER = "Lead form (automatic)";
+
+/** The most lead forms kept. More than the website will ever have. */
+export const MAX_LEAD_FORMS = 200;
+
+/** A form the dashboard has received entries from, or one marked as a lead form before its first entry. */
 export interface ReceivedForm {
   name: string;
   entries: number;
-  lastAt: string;
+  /** Null for a lead form that has sent nothing yet. */
+  lastAt: string | null;
+  /** New entries from it go straight to Leads › Backlog. */
+  leadForm: boolean;
+  /** Its webhook address (Fluent Forms or Elementor), or null when unknown. */
+  address: string | null;
+}
+
+/** Form names compare without case or extra spaces: "Contact  form " is "Contact Form". */
+export function formNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** A form name as typed by an admin, tidied, or null when it cannot name a form. */
+export function cleanFormName(name: unknown): string | null {
+  if (typeof name !== "string") return null;
+  const tidy = name.trim().replace(/\s+/g, " ").slice(0, 200);
+  return tidy && formNameKey(tidy) !== formNameKey(UNNAMED_FORM) ? tidy : null;
+}
+
+/** Whether `formName` is one of the lead forms. */
+export function isLeadForm(formName: string, leadForms: readonly string[]): boolean {
+  const key = formNameKey(formName);
+  return leadForms.some((name) => formNameKey(name) === key);
+}
+
+/** The lead forms with `name` switched on or off. Switching on again keeps the newest spelling. */
+export function withLeadForm(leadForms: readonly string[], name: string, on: boolean): string[] {
+  const rest = leadForms.filter((form) => formNameKey(form) !== formNameKey(name));
+  return on ? [...rest, name].slice(-MAX_LEAD_FORMS) : rest;
 }
 
 /** The form webhook's secret as set on the dashboard, as pages may see it: never the secret. */

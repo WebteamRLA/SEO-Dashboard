@@ -8,6 +8,15 @@ const { readFormsSetting } = vi.hoisted(() => ({
   readFormsSetting: vi.fn<() => Promise<{ mode: "off" } | { mode: "secret"; secret: string } | null>>(),
 }));
 vi.mock("./connection", () => ({ readFormsSetting }));
+const { readLeadForms, ensureLeadCard, scheduled } = vi.hoisted(() => ({
+  readLeadForms: vi.fn<() => Promise<string[]>>(),
+  ensureLeadCard: vi.fn<(id: string) => Promise<string | undefined>>(),
+  scheduled: [] as (() => Promise<void>)[],
+}));
+vi.mock("./lead-forms", () => ({ readLeadForms }));
+vi.mock("./lead-card", () => ({ ensureLeadCard }));
+// The webhook makes the Teamwork card after replying: the tests run that work by hand.
+vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => scheduled.push(task) }));
 
 const SECRET = "test-secret-value";
 const URL_BASE = "https://seo.rightleftagency.com/api/leads/fluent-forms";
@@ -31,17 +40,31 @@ interface UpsertArgs {
   update: Record<string, unknown>;
 }
 
+type Saved = { id: string; isLead: boolean; teamworkTaskId: number | null };
+const findUnique = vi.fn<() => Promise<{ id: string } | null>>();
+
+function resetLeadForms(forms: string[] = []) {
+  readLeadForms.mockReset();
+  readLeadForms.mockResolvedValue(forms);
+  ensureLeadCard.mockReset();
+  ensureLeadCard.mockResolvedValue(undefined);
+  scheduled.length = 0;
+  findUnique.mockReset();
+  findUnique.mockResolvedValue(null);
+}
+
 describe("Fluent Forms webhook", () => {
-  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<{ id: string }>>>;
+  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<Saved>>>;
 
   beforeEach(() => {
     vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
     vi.spyOn(console, "error").mockImplementation(() => {});
     readFormsSetting.mockReset();
     readFormsSetting.mockResolvedValue(null);
-    upsert = vi.fn(async () => ({ id: "sub-1" }));
+    upsert = vi.fn(async (args: UpsertArgs) => ({ id: "sub-1", isLead: args.create.isLead === true, teamworkTaskId: null }));
     createDb.mockReset();
-    createDb.mockReturnValue({ formSubmission: { upsert } });
+    createDb.mockReturnValue({ formSubmission: { upsert, findUnique } });
+    resetLeadForms();
   });
 
   afterEach(() => {
@@ -132,7 +155,7 @@ describe("Elementor webhook", () => {
     "meta[remote_ip][value]": "192.0.2.10",
   }).toString();
 
-  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<{ id: string }>>>;
+  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<Saved>>>;
 
   function send(headers: Record<string, string> = {}) {
     return handleElementorWebhook(
@@ -149,9 +172,10 @@ describe("Elementor webhook", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     readFormsSetting.mockReset();
     readFormsSetting.mockResolvedValue(null);
-    upsert = vi.fn(async () => ({ id: "sub-2" }));
+    upsert = vi.fn(async (args: UpsertArgs) => ({ id: "sub-2", isLead: args.create.isLead === true, teamworkTaskId: null }));
     createDb.mockReset();
-    createDb.mockReturnValue({ formSubmission: { upsert } });
+    createDb.mockReturnValue({ formSubmission: { upsert, findUnique } });
+    resetLeadForms();
   });
 
   afterEach(() => {
@@ -182,5 +206,97 @@ describe("Elementor webhook", () => {
     expect((await send({ "x-webhook-secret": "dashboard-secret" })).status).toBe(200);
     readFormsSetting.mockResolvedValue({ mode: "off" });
     expect((await send({ "x-webhook-secret": "dashboard-secret" })).status).toBe(503);
+  });
+});
+
+describe("Lead forms", () => {
+  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<Saved>>>;
+  const LEAD_URL = `${URL_BASE}?form=Free%20Audit%20Form`;
+  const args = () => upsert.mock.calls[0]?.[0] as UpsertArgs;
+  const created = () => args().create;
+
+  beforeEach(() => {
+    vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    readFormsSetting.mockReset();
+    readFormsSetting.mockResolvedValue(null);
+    // Like the database: a created row comes back with the id the request chose.
+    upsert = vi.fn(async (args: UpsertArgs) => ({ id: args.create.id as string, isLead: args.create.isLead === true, teamworkTaskId: null }));
+    createDb.mockReset();
+    createDb.mockReturnValue({ formSubmission: { upsert, findUnique } });
+    resetLeadForms(["free audit form"]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("stores a new entry from a lead form as a lead in Backlog, then makes its Teamwork card", async () => {
+    expect((await post(ENTRY, {}, LEAD_URL)).status).toBe(200);
+    expect(created()).toMatchObject({ isLead: true, leadTaggedBy: "Lead form (automatic)", leadColumn: "backlog" });
+    expect(created().leadTaggedAt).toBeInstanceOf(Date);
+    // A resend never changes what the team decided.
+    expect((upsert.mock.calls[0]?.[0] as UpsertArgs).update).not.toHaveProperty("isLead");
+    // The card is made after the reply, not before it.
+    expect(ensureLeadCard).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]!();
+    expect(ensureLeadCard).toHaveBeenCalledWith(args().create.id);
+  });
+
+  it("makes one card when two copies of the same entry arrive at once", async () => {
+    // Both copies saw no row; the other copy created it first, so this upsert updated that row.
+    upsert.mockImplementationOnce(async () => ({ id: "made-by-the-other-copy", isLead: true, teamworkTaskId: null }));
+    expect((await post(ENTRY, {}, LEAD_URL)).status).toBe(200);
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("leaves entries from other forms alone", async () => {
+    await post(ENTRY, {}, `${URL_BASE}?form=Newsletter`);
+    expect(created()).not.toHaveProperty("isLead");
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("does not make a lead of a resent entry", async () => {
+    findUnique.mockResolvedValue({ id: "sub-3" });
+    await post(ENTRY, {}, LEAD_URL);
+    expect(created()).not.toHaveProperty("isLead");
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("does not make a lead of spam", async () => {
+    await post(JSON.stringify({ email: "spam@example.com", message: "Buy", __submission: { status: "spam" } }), {}, LEAD_URL);
+    expect(created()).toMatchObject({ spam: true });
+    expect(created()).not.toHaveProperty("isLead");
+    expect(scheduled).toHaveLength(0);
+  });
+
+  it("matches the form name without caring about capitals", async () => {
+    await post(ENTRY, {}, `${URL_BASE}?form=FREE%20AUDIT%20FORM`);
+    expect(created()).toMatchObject({ isLead: true });
+  });
+
+  it("still stores the entry when the lead forms cannot be read", async () => {
+    readLeadForms.mockRejectedValue(new Error("db hiccup"));
+    expect((await post(ENTRY, {}, LEAD_URL)).status).toBe(200);
+    expect(created()).not.toHaveProperty("isLead");
+  });
+
+  it("works for Elementor forms by the name Elementor sends", async () => {
+    resetLeadForms(["Contact Form"]);
+    const body =
+      "form%5Bname%5D=Contact%20Form&fields%5Bemail%5D%5Bid%5D=email&fields%5Bemail%5D%5Btype%5D=email" +
+      "&fields%5Bemail%5D%5Btitle%5D=Email&fields%5Bemail%5D%5Bvalue%5D=ada%40example.com";
+    const response = await handleElementorWebhook(
+      new Request("https://seo.rightleftagency.com/api/leads/elementor", {
+        method: "POST",
+        body,
+        headers: { "content-type": "application/x-www-form-urlencoded", "x-webhook-secret": SECRET },
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(created()).toMatchObject({ isLead: true, formName: "Contact Form" });
+    expect(scheduled).toHaveLength(1);
   });
 });

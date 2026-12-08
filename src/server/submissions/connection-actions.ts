@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { requireSessionUser } from "@/server/auth/session";
 import { describeError } from "@/server/log";
+import { cleanFormName } from "@/lib/domain/website-forms";
 import { createFormsSecret, disconnectForms, revealFormsSecret, revertFormsToServerSettings } from "./connection";
+import { setLeadForm } from "./lead-forms";
 
 type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -65,5 +67,25 @@ export async function switchFormsToServer(): Promise<Result> {
   } catch (error) {
     console.error("Switching the website forms to the server settings failed:", describeError(error));
     return { ok: false, error: "The website forms could not be switched. Try again." };
+  }
+}
+
+/**
+ * Marks a form as a lead form, or stops treating it as one. From then on its
+ * new entries go straight to Leads › Backlog with a Teamwork card; entries
+ * already received stay as they are.
+ */
+export async function setLeadFormAction(name: unknown, on: unknown): Promise<Result> {
+  const admin = await requireAdmin();
+  if (!admin) return { ok: false, error: "Only admins can choose the lead forms." };
+  const formName = cleanFormName(name);
+  if (!formName || typeof on !== "boolean") return { ok: false, error: "Type the form's name as it shows on Submissions." };
+  try {
+    await setLeadForm(formName, on, admin.name);
+    revalidatePath("/settings/integrations/website-forms");
+    return { ok: true };
+  } catch (error) {
+    console.error("Saving the lead forms failed:", describeError(error));
+    return { ok: false, error: "The lead forms could not be saved. Try again." };
   }
 }

@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import {
+  AddLeadForm,
   CopyField,
   DisconnectForms,
   FormsSecret,
@@ -28,22 +29,30 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-/** The must-use plugin that adds the secret header to Elementor's webhook, for this dashboard only. */
-function elementorPlugin(host: string): string {
-  return `<?php
-/** Plugin Name: RLA Dashboard webhook secret */
-add_filter( 'elementor_pro/forms/webhooks/request_args', function ( $args, $record ) {
+/**
+ * The snippet that adds the secret header to Elementor's webhook, for this
+ * dashboard's address only. Works as a Code Snippets snippet or a must-use plugin.
+ */
+function elementorPlugin(address: string): string {
+  const url = new URL(address);
+  return `add_filter( 'http_request_args', function ( $args, $url ) {
     if ( ! defined( 'RLA_DASHBOARD_WEBHOOK_SECRET' ) ) {
         return $args;
     }
-    $url = (string) $record->get_form_settings( 'webhooks' );
-    if ( wp_parse_url( $url, PHP_URL_SCHEME ) !== 'https'
-        || wp_parse_url( $url, PHP_URL_HOST ) !== '${host}' ) {
+    $parts = wp_parse_url( $url );
+    if (
+        ( $parts['scheme'] ?? '' ) !== 'https' ||
+        ( $parts['host'] ?? '' ) !== '${url.hostname}' ||
+        ( $parts['path'] ?? '' ) !== '${url.pathname}' ||
+        strtoupper( $args['method'] ?? '' ) !== 'POST'
+    ) {
         return $args;
     }
-    $args['headers'] = array_merge( $args['headers'] ?? [], [
-        'X-Webhook-Secret' => RLA_DASHBOARD_WEBHOOK_SECRET,
-    ] );
+    if ( ! is_array( $args['headers'] ?? null ) ) {
+        $args['headers'] = [];
+    }
+    $args['headers']['X-Webhook-Secret'] = RLA_DASHBOARD_WEBHOOK_SECRET;
+    $args['redirection'] = 0;
     return $args;
 }, 10, 2 );`;
 }
@@ -57,6 +66,8 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
   const off = connection?.mode === "off" ? connection : null;
   const on = Boolean(created || (!off && serverSecret));
   const last = lastSubmissionAt ? formatDate(lastSubmissionAt) : "None yet";
+  const received = forms.filter((form) => form.lastAt).length;
+  const leadForms = forms.filter((form) => form.leadForm).length;
 
   const rows: [string, ReactNode][] = off
     ? [
@@ -127,27 +138,42 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         id="forms-received"
         title="Forms on the website"
         description={
-          forms.length > 0
-            ? `${forms.length} ${forms.length === 1 ? "form has" : "forms have"} sent entries to the dashboard. After a new secret, update the webhook of each one.`
+          received > 0
+            ? `${received} ${received === 1 ? "form has" : "forms have"} sent entries to the dashboard, ${leadForms} ${leadForms === 1 ? "is a lead form" : "are lead forms"}. New entries from a lead form go straight to Leads › Backlog, with a Teamwork card. After a new secret, update the webhook of each form.`
             : "No form has sent an entry to the dashboard yet."
         }
       >
-        {forms.length > 0 && canManage && webhookAddress ? (
-          <ReceivedForms base={webhookAddress} forms={forms} />
-        ) : forms.length > 0 ? (
-          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-[13px]">
-            {forms.map((form) => (
-              <li key={form.name} className="flex justify-between gap-4 px-4 py-2.5">
-                <span className="font-medium text-ink">{form.name}</span>
-                <span className="text-ink-quiet">
-                  {form.entries.toLocaleString("en-US")} {form.entries === 1 ? "entry" : "entries"} · last {formatDate(form.lastAt)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-[13px] text-ink-quiet">Set up a form below, then send a test entry.</p>
-        )}
+        <div className="flex flex-col gap-5">
+          {forms.length > 0 && canManage ? (
+            <ReceivedForms forms={forms} />
+          ) : forms.length > 0 ? (
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-[13px]">
+              {forms.map((form) => (
+                <li key={form.name} className="flex justify-between gap-4 px-4 py-2.5">
+                  <span className="font-medium text-ink">
+                    {form.name}
+                    {form.leadForm ? <span className="ml-2">{badge("good", "Lead form")}</span> : null}
+                  </span>
+                  <span className="text-ink-quiet">
+                    {form.lastAt
+                      ? `${form.entries.toLocaleString("en-US")} ${form.entries === 1 ? "entry" : "entries"} · last ${formatDate(form.lastAt)}`
+                      : "No entry yet"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[13px] text-ink-quiet">Set up a form below, then send a test entry.</p>
+          )}
+          {canManage ? (
+            <>
+              <p className="text-[13px] leading-6 text-ink-body">
+                Switching a form to a lead form changes only its <strong className="font-medium text-ink">new</strong> entries; tag earlier ones on Submissions. Entries marked as spam never become leads.
+              </p>
+              <AddLeadForm />
+            </>
+          ) : null}
+        </div>
       </Panel>
 
       {canManage ? (
@@ -193,9 +219,9 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
                 webhook secret. Never put the secret in the webhook address.
               </li>
               <li>
-                Save the plugin below as{" "}
-                <code className="rounded bg-muted px-1 font-mono text-xs">wp-content/mu-plugins/rla-dashboard-webhook.php</code>. It sends the secret
-                only to this dashboard.
+                Add the code below with the Code Snippets plugin (Run Everywhere), or save it as{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">wp-content/mu-plugins/rla-dashboard-webhook.php</code> after a line{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">&lt;?php</code>. It sends the secret only to this dashboard.
               </li>
               <li>In Elementor, edit the form › Actions After Submit › add Webhook, and put it last.</li>
               <li>Webhook URL: the address above. Turn on Advanced Data. Under Form Metadata, keep Date, Time and Page URL.</li>
@@ -203,7 +229,7 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
             </ol>
             {elementorAddress ? (
               <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-5 text-ink">
-                {elementorPlugin(new URL(elementorAddress).host)}
+                {elementorPlugin(elementorAddress)}
               </pre>
             ) : null}
           </div>

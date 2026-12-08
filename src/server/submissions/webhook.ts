@@ -1,7 +1,12 @@
 import "server-only";
+import { after } from "next/server";
+import { DEFAULT_LEAD_COLUMN } from "@/lib/domain/lead-columns";
+import { AUTO_LEAD_TAGGER, isLeadForm } from "@/lib/domain/website-forms";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
 import { readFormsSetting } from "./connection";
+import { ensureLeadCard } from "./lead-card";
+import { readLeadForms } from "./lead-forms";
 import { redactPayload, toElementorSubmission } from "./elementor";
 import { parseFormEncoded, toSubmission, type ParsedSubmission } from "./fluent-forms";
 import { Prisma } from "@/generated/prisma/client";
@@ -19,6 +24,10 @@ import { Prisma } from "@/generated/prisma/client";
  *
  * Optional `?form=Contact%20Us%20Form` on the webhook URL names the form, as
  * Fluent Forms does not send the form's title in the body.
+ *
+ * A new, non-spam entry from a lead form (Settings › Website forms) is stored
+ * as a lead in Backlog, and its Teamwork card is made after the reply, so a
+ * slow Teamwork never makes the website's webhook time out.
  */
 
 interface FormSource {
@@ -114,6 +123,16 @@ async function expectedSecret(source: FormSource): Promise<{ secret: string } | 
   return secret ? { secret } : { refused: "not-configured" };
 }
 
+/** The lead forms, or none when they cannot be read: the entry is still stored, just not as a lead. */
+async function leadFormsOrNone(): Promise<string[]> {
+  try {
+    return await readLeadForms();
+  } catch (error) {
+    console.error("Website form webhook could not read the lead forms:", describeError(error));
+    return [];
+  }
+}
+
 export function handleFluentFormsWebhook(request: Request): Promise<Response> {
   return handleFormWebhook(request, FLUENT_FORMS);
 }
@@ -187,12 +206,30 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
 
   const db = createDb();
   try {
+    // Only a first delivery can become a lead by itself: a resent entry keeps
+    // whatever the team decided about it.
+    const existing = await db.formSubmission.findUnique({ where: { entryKey }, select: { id: true } });
+    const autoLead = !existing && !submission.spam && isLeadForm(submission.formName, await leadFormsOrNone());
+    const newId = crypto.randomUUID();
     const saved = await db.formSubmission.upsert({
       where: { entryKey },
-      create: { id: crypto.randomUUID(), entryKey, ...data },
+      create: {
+        id: newId,
+        entryKey,
+        ...data,
+        ...(autoLead ? { isLead: true, leadTaggedAt: new Date(), leadTaggedBy: AUTO_LEAD_TAGGER, leadColumn: DEFAULT_LEAD_COLUMN.id } : {}),
+      },
       update: data,
-      select: { id: true },
+      select: { id: true, isLead: true, teamworkTaskId: true },
     });
+    // Only the request that created the row makes the card: a copy of the same
+    // webhook arriving at the same moment lands on the update branch instead.
+    if (autoLead && saved.id === newId && saved.isLead && saved.teamworkTaskId === null) {
+      after(async () => {
+        const warning = await ensureLeadCard(saved.id);
+        if (warning) console.error(`${source.label} webhook: a lead form's entry is in Leads without a Teamwork card.`);
+      });
+    }
     return reply(200, { status: "ok", id: saved.id });
   } catch (error) {
     // Two copies of one webhook at once: the other request stored it.

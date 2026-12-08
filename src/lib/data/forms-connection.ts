@@ -1,8 +1,17 @@
 import "server-only";
-import { elementorWebhookAddress, formsWebhookAddress, type FormsConnectionView, type ReceivedForm } from "@/lib/domain/website-forms";
+import {
+  elementorWebhookAddress,
+  formNameKey,
+  formsWebhookAddress,
+  isLeadForm,
+  UNNAMED_FORM,
+  type FormsConnectionView,
+  type ReceivedForm,
+} from "@/lib/domain/website-forms";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { getFormsConnection } from "@/server/submissions/connection";
+import { readLeadForms } from "@/server/submissions/lead-forms";
 
 export interface FormsSettings {
   canManage: boolean;
@@ -15,7 +24,7 @@ export interface FormsSettings {
   /** The webhook address to paste into Elementor Pro Forms. */
   elementorAddress: string | null;
   lastSubmissionAt: string | null;
-  /** Every form the dashboard has received, newest entry first. */
+  /** Every form the dashboard has received, newest entry first, then lead forms that have sent nothing yet. */
   forms: ReceivedForm[];
 }
 
@@ -24,21 +33,39 @@ export async function getFormsSettings(): Promise<FormsSettings> {
   const user = await requireSessionUser();
   const db = createDb();
   try {
-    const [connection, groups] = await Promise.all([
+    const [connection, groups, elementorGroups, leadForms] = await Promise.all([
       getFormsConnection(),
       db.formSubmission.groupBy({ by: ["formName"], _count: { _all: true }, _max: { submittedAt: true } }),
+      db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "elementor:" } } }),
+      readLeadForms(true),
     ]);
-    const forms = groups
+    const site = process.env.BETTER_AUTH_URL;
+    const elementorForms = new Set(elementorGroups.map((group) => group.formName));
+    const received: ReceivedForm[] = groups
       .filter((group) => group._max.submittedAt)
-      .map((group) => ({ name: group.formName, entries: group._count._all, lastAt: group._max.submittedAt!.toISOString() }))
-      .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
+      .map((group) => ({
+        name: group.formName,
+        entries: group._count._all,
+        lastAt: group._max.submittedAt!.toISOString(),
+        leadForm: isLeadForm(group.formName, leadForms),
+        // Elementor sends the form's name itself; Fluent Forms is named by ?form=.
+        address: elementorForms.has(group.formName)
+          ? elementorWebhookAddress(site)
+          : formsWebhookAddress(site, group.formName === UNNAMED_FORM ? "" : group.formName),
+      }))
+      .sort((a, b) => b.lastAt!.localeCompare(a.lastAt!));
+    const seen = new Set(received.map((form) => formNameKey(form.name)));
+    const waiting: ReceivedForm[] = leadForms
+      .filter((name) => !seen.has(formNameKey(name)))
+      .map((name) => ({ name, entries: 0, lastAt: null, leadForm: true, address: null }));
+    const forms = [...received, ...waiting];
     return {
       canManage: user.role === "admin",
       serverSecret: Boolean(process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim()),
       connection,
-      webhookAddress: formsWebhookAddress(process.env.BETTER_AUTH_URL),
-      elementorAddress: elementorWebhookAddress(process.env.BETTER_AUTH_URL),
-      lastSubmissionAt: forms[0]?.lastAt ?? null,
+      webhookAddress: formsWebhookAddress(site),
+      elementorAddress: elementorWebhookAddress(site),
+      lastSubmissionAt: received[0]?.lastAt ?? null,
       forms,
     };
   } finally {

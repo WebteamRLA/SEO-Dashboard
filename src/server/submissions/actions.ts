@@ -3,12 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { DEFAULT_LEAD_COLUMN, isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
 import { teamworkCardIdOf } from "@/lib/domain/teamwork-lead-card";
-import { submissionToLead } from "@/lib/domain/submission-lead";
-import { findSubmission } from "@/lib/data/submissions";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
-import { createLeadCard, deleteLeadCard, moveLeadCard } from "@/server/teamwork/lead-cards";
+import { deleteLeadCard, moveLeadCard } from "@/server/teamwork/lead-cards";
+import { ensureLeadCard as ensureCard, teamworkReason } from "./lead-card";
 
 /** `warning`: the dashboard change was saved, but Teamwork did not follow. */
 export type LeadTagResult = { ok: true; warning?: string } | { ok: false; error: string };
@@ -17,35 +16,6 @@ const NOT_FOUND = "That submission could not be found.";
 
 function validId(id: unknown): id is string {
   return typeof id === "string" && id.length > 0 && id.length <= 100;
-}
-
-/** Why Teamwork failed, in words for the person: the client's messages never hold the API key. */
-function teamworkReason(error: unknown): string {
-  return error instanceof Error ? error.message : "Teamwork did not answer.";
-}
-
-/**
- * Creates the lead's Teamwork card in Backlog, or puts back the card it had
- * before it was untagged. Returns a warning when Teamwork did not follow.
- */
-async function ensureCard(id: string): Promise<string | undefined> {
-  const submission = await findSubmission(id);
-  if (!submission?.isLead) return undefined;
-  const db = createDb();
-  try {
-    if (submission.teamworkTaskId) {
-      await moveLeadCard(submission.teamworkTaskId, submission.leadColumn);
-      return undefined;
-    }
-    const taskId = await createLeadCard(submissionToLead(submission));
-    await db.formSubmission.update({ where: { id }, data: { teamworkTaskId: taskId, teamworkSyncedAt: new Date() } });
-    return undefined;
-  } catch (error) {
-    console.error("Creating a lead's Teamwork card failed:", describeError(error));
-    return `It is in Leads, but its Teamwork card could not be made: ${teamworkReason(error)} Use "Add to Teamwork" on the lead to try again.`;
-  } finally {
-    await releaseDb(db);
-  }
 }
 
 /**

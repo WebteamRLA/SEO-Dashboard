@@ -10,10 +10,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatDate } from "@/lib/format";
 import { UNNAMED_FORM, type ReceivedForm } from "@/lib/domain/website-forms";
 import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 import {
   createFormsSecretAction,
   disconnectFormsAction,
   revealFormsSecretAction,
+  setLeadFormAction,
   switchFormsToServer,
 } from "@/server/submissions/connection-actions";
 
@@ -66,16 +68,53 @@ export function WebhookAddress({ base }: { base: string }) {
   );
 }
 
+/** Switches a form between lead form and not. Saved at once; entries already received stay as they are. */
+function LeadFormSwitch({ name, on }: { name: string; on: boolean }) {
+  const router = useRouter();
+  const [checked, setChecked] = useState(on);
+  const [pending, startTransition] = useTransition();
+  const change = (next: boolean) => {
+    setChecked(next);
+    startTransition(async () => {
+      let result: Awaited<ReturnType<typeof setLeadFormAction>>;
+      try {
+        result = await setLeadFormAction(name, next);
+      } catch {
+        result = { ok: false, error: "The change could not be saved. Check your connection and try again." };
+      }
+      if (!result.ok) {
+        setChecked(!next);
+        toast.error(result.error);
+        return;
+      }
+      toast.success(
+        next ? `New entries from ${name} will go to Leads › Backlog (within a few seconds).` : `${name} is no longer a lead form.`,
+      );
+      router.refresh();
+    });
+  };
+  return (
+    <Switch
+      checked={checked}
+      disabled={pending}
+      onCheckedChange={change}
+      aria-label={`${name} is a lead form`}
+    />
+  );
+}
+
 /**
- * Every form the dashboard has received, each with its own address to copy,
- * so all of them can be checked or updated after a new secret.
+ * Every form the dashboard has received, each with its own address to copy
+ * and a switch that makes it a lead form, so all of them can be checked or
+ * updated after a new secret.
  */
-export function ReceivedForms({ base, forms }: { base: string; forms: ReceivedForm[] }) {
+export function ReceivedForms({ forms }: { forms: ReceivedForm[] }) {
   return (
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead>Form</TableHead>
+          <TableHead>Lead form</TableHead>
           <TableHead className="text-right">Entries</TableHead>
           <TableHead>Last entry</TableHead>
           <TableHead className="w-0">
@@ -91,24 +130,68 @@ export function ReceivedForms({ base, forms }: { base: string; forms: ReceivedFo
               <TableCell className="font-medium text-ink">
                 {form.name}
                 {unnamed ? <span className="block text-xs font-normal text-ink-quiet">Sent no name: type one above for its address</span> : null}
+                {form.lastAt ? null : <span className="block text-xs font-normal text-ink-quiet">No entry yet</span>}
               </TableCell>
+              <TableCell>{unnamed ? <span className="text-ink-quiet">—</span> : <LeadFormSwitch key={`${form.name}:${form.leadForm}`} name={form.name} on={form.leadForm} />}</TableCell>
               <TableCell className="text-right tabular-nums">{form.entries.toLocaleString("en-US")}</TableCell>
-              <TableCell>{formatDate(form.lastAt)}</TableCell>
+              <TableCell>{form.lastAt ? formatDate(form.lastAt) : "—"}</TableCell>
               <TableCell>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => copyText(withForm(base, unnamed ? "" : form.name), `${form.name}'s address`)}
-                  aria-label={`Copy the webhook address for ${form.name}`}
-                >
-                  Copy address
-                </Button>
+                {form.address ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copyText(form.address!, `${form.name}'s address`)}
+                    aria-label={`Copy the webhook address for ${form.name}`}
+                  >
+                    Copy address
+                  </Button>
+                ) : null}
               </TableCell>
             </TableRow>
           );
         })}
       </TableBody>
     </Table>
+  );
+}
+
+/** Marks a form as a lead form before it has sent anything, by the name it will arrive with. */
+export function AddLeadForm() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [pending, startTransition] = useTransition();
+  const add = () =>
+    startTransition(async () => {
+      const result = await setLeadFormAction(name, true);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`New entries from ${name.trim()} will go to Leads › Backlog.`);
+      setName("");
+      router.refresh();
+    });
+  return (
+    <form
+      className="flex max-w-xl flex-col gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (name.trim()) add();
+      }}
+    >
+      <label htmlFor="add-lead-form" className="text-[13px] font-medium text-ink">
+        Mark a form that has not sent anything yet
+      </label>
+      <div className="flex gap-2">
+        <Input id="add-lead-form" value={name} onChange={(event) => setName(event.target.value)} placeholder="Form name, e.g. Free Audit Form" />
+        <Button type="submit" variant="outline" disabled={pending || !name.trim()}>
+          Mark as lead form
+        </Button>
+      </div>
+      <span className="text-xs text-ink-quiet">
+        Use the form&rsquo;s name exactly as Elementor (Form Name) or the ?form= address sends it. Capitals and extra spaces do not matter.
+      </span>
+    </form>
   );
 }
 
