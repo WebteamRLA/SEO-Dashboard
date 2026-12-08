@@ -1,61 +1,21 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CheckCircle2, ChevronDown, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
+import { CheckCircle2, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
 import { EmptyState } from "@/components/data/empty-state";
 import { ExternalLink } from "@/components/data/external-link";
 import { MetricCard, MetricGrid } from "@/components/data/metric-card";
-import { Panel, Legend, LegendItem } from "@/components/data/panel";
+import { Panel } from "@/components/data/panel";
 import { SegmentedControl } from "@/components/data/segmented-control";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { goalAchievement, groupByGoal, kpiText, reviewState, summarizeStrategies, type GoalGroup } from "@/lib/domain/strategy";
+import { goalAchievement, groupByGoal, kpiText, reviewState, summarizeStrategies } from "@/lib/domain/strategy";
 import { formatDate, formatDateTime, formatMonthShort, formatNumber } from "@/lib/format";
-import type { StatusTone, Strategy } from "@/lib/types";
+import type { Strategy } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const GREEN = "#16A34A";
-const BLUE = "#0091FF";
-const GREY = "#D1D5DB";
-const AMBER = "#F59E0B";
-
-function statusTone(status: string): StatusTone {
-  const value = status.trim().toLowerCase();
-  if (value === "completed" || value === "done") return "good";
-  if (value === "in progress") return "info";
-  if (value === "blocked" || value === "at risk") return "critical";
-  return "neutral";
-}
-
-type BarKind = "done" | "active" | "planned" | "other";
-
-/** Same classification as summarizeStrategies, so bars, columns and tiles agree. */
-function barKind(status: string): BarKind {
-  const value = status.trim().toLowerCase();
-  if (value === "completed" || value === "done") return "done";
-  if (value === "in progress") return "active";
-  if (value === "planned") return "planned";
-  return "other";
-}
-
-/** A labelled meter; the bar caps at 100% while the label shows the real figure. */
-function Meter({ label, percent, tone = "info" }: { label: string; percent: number; tone?: "info" | "good" }) {
-  const width = Math.min(100, Math.max(0, percent));
-  return (
-    <div
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={width}
-      className="h-1.5 w-full overflow-hidden rounded-[3px] bg-line"
-    >
-      <div className={cn("h-full rounded-[3px]", tone === "good" ? "bg-status-good" : "bg-bar")} style={{ width: `${width}%` }} />
-    </div>
-  );
-}
+import { RoadmapList } from "./roadmap-list";
+import { barKind, Meter, needsStatusBadge, statusTone, type BarKind } from "./roadmap-parts";
 
 function monthsRange(strategy: Strategy): string {
   if (!strategy.startDate) return "—";
@@ -67,120 +27,10 @@ function monthsRange(strategy: Strategy): string {
   return start === end && sameYear ? start : `${start} – ${end}${tail}`;
 }
 
-// ---- Timeline -------------------------------------------------------------
-
-/** Position of a date within a year as 0..1; dates outside the year clamp to 0 or 1. */
-function yearFraction(date: string, year: number): number {
-  const start = Date.UTC(year, 0, 1);
-  const end = Date.UTC(year + 1, 0, 1);
-  const time = Date.parse(`${date}T00:00:00Z`);
-  return Math.min(1, Math.max(0, (time - start) / (end - start)));
-}
-
-function Timeline({ strategies, today }: { strategies: Strategy[]; today: string }) {
-  const year = Number(today.slice(0, 4));
-  const rows = [...strategies].sort((a, b) => a.sortOrder - b.sortOrder);
-  const currentMonth = Number(today.slice(5, 7)) - 1;
-  const todayPct = yearFraction(today, year) * 100;
-
-  return (
-    <Panel
-      id="timeline"
-      title={`${year} strategy timeline`}
-      description="Each bar runs from a strategy's start to due date in Teamwork; the filled part shows work done"
-      actions={
-        <Legend>
-          <LegendItem color={GREEN} label="Done" />
-          <LegendItem color={BLUE} label="In progress" />
-          <LegendItem color={GREY} label="Planned" />
-          {rows.some((strategy) => barKind(strategy.status) === "other") ? <LegendItem color={AMBER} label="Other status" /> : null}
-        </Legend>
-      }
-    >
-      <div className="overflow-x-auto">
-        <div className="min-w-[720px] pb-9">
-          <div className="flex h-7 items-center">
-            <span className="w-[220px] flex-none" />
-            <div className="flex flex-1">
-              {MONTHS.map((month, index) => (
-                <span
-                  key={month}
-                  className={cn("min-w-0 flex-1 text-center text-xs font-medium", index === currentMonth ? "text-primary" : "text-ink-quiet")}
-                >
-                  {month}
-                </span>
-              ))}
-            </div>
-          </div>
-          <div className="flex">
-            <div className="flex w-[220px] flex-none flex-col">
-              {rows.map((strategy) => (
-                <div key={strategy.id} className="flex h-12 flex-col justify-center border-t border-line-soft pr-3 leading-[1.3]">
-                  <span className="truncate text-[13px] font-semibold text-ink" title={strategy.name}>
-                    {strategy.name}
-                  </span>
-                  <span className="truncate text-xs text-ink-quiet" title={strategy.goal}>
-                    {strategy.goal}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="relative min-w-0 flex-1">
-              <div aria-hidden className="absolute inset-0 flex">
-                {MONTHS.map((month, index) => (
-                  <div key={month} className={cn("flex-1 border-l", index === 0 ? "border-transparent" : "border-line-soft")} />
-                ))}
-              </div>
-              <div className="relative flex flex-col">
-                {rows.map((strategy) => {
-                  const hasBar = strategy.startDate && strategy.endDate && strategy.endDate >= strategy.startDate;
-                  const kind = barKind(strategy.status);
-                  const left = hasBar ? yearFraction(strategy.startDate!, year) * 100 : 0;
-                  const right = hasBar ? yearFraction(strategy.endDate!, year) * 100 : 0;
-                  const visible = hasBar && right > left;
-                  const progress = kind === "done" ? 100 : Math.min(100, Math.max(0, strategy.workProgress ?? 0));
-                  const label = `${strategy.name}: ${strategy.status}${
-                    strategy.workProgress === null ? "" : `, ${strategy.workProgress}% work done`
-                  }${hasBar ? `, ${formatDate(strategy.startDate)} to ${formatDate(strategy.endDate)}` : ", no start and due date in Teamwork"}`;
-                  return (
-                    <div key={strategy.id} className="relative h-12 border-t border-line-soft">
-                      {visible ? (
-                        <div
-                          role="img"
-                          aria-label={label}
-                          className="absolute top-[14px] h-5 overflow-hidden rounded-[5px]"
-                          style={{
-                            left: `${left}%`,
-                            width: `${right - left}%`,
-                            background: kind === "planned" ? GREY : kind === "done" ? GREEN : kind === "other" ? AMBER : "var(--bar-light)",
-                          }}
-                        >
-                          {kind === "active" ? <div className="h-full bg-bar" style={{ width: `${progress}%` }} /> : null}
-                        </div>
-                      ) : (
-                        <span className="sr-only">{label}</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              <div aria-hidden className="absolute -top-0 bottom-0 w-px bg-ink" style={{ left: `${todayPct}%` }}>
-                <span className="absolute -bottom-6 left-1/2 h-[18px] -translate-x-1/2 rounded bg-ink px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap text-white">
-                  Today
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </Panel>
-  );
-}
-
 // ---- Shared pieces ----------------------------------------------------------
 
 /** The strategy's subtasks in Teamwork, ticked when completed. */
-function InitiativeList({ strategy }: { strategy: Strategy }) {
+function InitiativeList({ strategy, showStatus = false }: { strategy: Strategy; showStatus?: boolean }) {
   if (strategy.initiatives.length === 0) return <p className="text-xs text-ink-quiet">No initiatives yet</p>;
   return (
     <ul className="flex flex-col gap-1" aria-label={`Initiatives of ${strategy.name}`}>
@@ -194,6 +44,11 @@ function InitiativeList({ strategy }: { strategy: Strategy }) {
           <ExternalLink href={initiative.url ?? undefined} className={cn("min-w-0", initiative.done ? "text-ink-quiet line-through" : "text-ink-body")}>
             {initiative.name}
           </ExternalLink>
+          {showStatus && !initiative.done ? (
+            <span className="ml-auto shrink-0">
+              <StatusBadge tone={statusTone(initiative.status)} label={initiative.status} />
+            </span>
+          ) : null}
         </li>
       ))}
     </ul>
@@ -224,33 +79,7 @@ function KpiCell({ strategy }: { strategy: Strategy }) {
   );
 }
 
-/** The goal's own progress: its strategies' KPIs in one unit, added up. */
-function GoalProgressSummary({ group, compact = false }: { group: GoalGroup; compact?: boolean }) {
-  const { progress } = group;
-  if (progress.target === null) return <span className="text-xs text-ink-quiet">No KPI set on its strategies</span>;
-  const achieved = progress.achieved;
-  return (
-    <div className={cn("flex flex-col gap-1", compact ? "" : "min-w-[220px]")}>
-      <p className="text-[13px] text-ink-body">
-        <span className="font-semibold text-ink">{kpiText(progress.currentText, progress.unit)}</span>
-        <span className="text-ink-quiet"> of {kpiText(progress.targetText, progress.unit)}</span>
-        {achieved !== null ? (
-          <span className={cn("ml-1.5 text-xs font-semibold tabular-nums", achieved >= 100 ? "text-tone-good-fg" : "text-tone-info-fg")}>
-            {formatNumber(achieved)}% achieved
-          </span>
-        ) : null}
-      </p>
-      {achieved !== null ? <Meter label={`${group.goal}: goal achieved`} percent={achieved} tone={achieved >= 100 ? "good" : "info"} /> : null}
-      <p className="text-[11px] text-ink-quiet">
-        {achieved === null ? "Nothing recorded yet · " : ""}
-        {progress.counted > 1 ? `${progress.counted} strategies added up` : "From 1 strategy"}
-        {progress.otherUnits.length > 0 ? ` · not added: ${progress.otherUnits.join(", ")}` : ""}
-      </p>
-    </div>
-  );
-}
-
-// ---- List: goal › strategy › initiatives -------------------------------------
+// ---- Strategy pieces --------------------------------------------------------
 
 type OpenStrategy = (id: string) => void;
 
@@ -326,104 +155,6 @@ function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?
   );
 }
 
-/** A strategy as its name, initiatives, KPI achieved and work done; everything else is in the side panel. */
-function StrategyRow({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
-  return (
-    <li className="flex items-start gap-4 border-t border-line-soft py-3 pr-4 pl-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <button
-          type="button"
-          onClick={() => onOpen(strategy.id)}
-          className="w-fit rounded text-left text-sm font-semibold text-ink outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {strategy.name}
-        </button>
-        <InitiativeList strategy={strategy} />
-      </div>
-      <AchievedBadge strategy={strategy} className="w-36 shrink-0 pt-0.5" />
-      <WorkDoneBadge strategy={strategy} className="w-28 shrink-0 pt-0.5" />
-      <DetailsButton strategy={strategy} onOpen={onOpen} />
-    </li>
-  );
-}
-
-function GoalList({ goals, onOpen }: { goals: GoalGroup[]; onOpen: OpenStrategy }) {
-  // Goals start closed, so the list reads as a goal overview; a click opens one.
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = (goal: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(goal)) next.delete(goal);
-      else next.add(goal);
-      return next;
-    });
-
-  return (
-    <div className="flex flex-col">
-      {goals.map((group, index) => {
-        const expanded = open.has(group.goal);
-        const listId = `goal-strategies-${index}`;
-        return (
-          <section key={group.goal} aria-label={group.goal} className="border-t-2 border-line first:border-t-0">
-            <header
-              onClick={() => toggle(group.goal)}
-              className="flex cursor-pointer flex-wrap items-start justify-between gap-x-6 gap-y-2 bg-tone-info-bg/30 px-5 py-3 transition-colors duration-200 hover:bg-tone-info-bg/50"
-            >
-              <div className="flex min-w-0 flex-col gap-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-[15px] font-semibold text-ink">
-                    <button
-                      type="button"
-                      aria-expanded={expanded}
-                      aria-controls={listId}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggle(group.goal);
-                      }}
-                      className="flex items-center gap-2 rounded text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <ChevronDown
-                        className={cn(
-                          "size-4 shrink-0 text-ink-quiet transition-transform duration-300 ease-out motion-reduce:transition-none",
-                          expanded ? "" : "-rotate-90",
-                        )}
-                        aria-hidden
-                      />
-                      <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden />
-                      {group.goal}
-                    </button>
-                  </h3>
-                  <Tag className="h-5 text-[11px]">{group.priority} goal</Tag>
-                </div>
-                <span className="pl-12 text-xs text-ink-quiet">
-                  {group.strategies.length} {group.strategies.length === 1 ? "strategy" : "strategies"} · {group.initiatives.done} of{" "}
-                  {group.initiatives.total} {group.initiatives.total === 1 ? "initiative" : "initiatives"} done
-                </span>
-              </div>
-              <GoalProgressSummary group={group} />
-            </header>
-            {/* Animates height by moving the grid row between 0fr and 1fr; inert keeps closed rows out of tab order. */}
-            <div
-              id={listId}
-              inert={!expanded}
-              className={cn(
-                "grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none",
-                expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-              )}
-            >
-              <ul className="min-h-0 overflow-hidden">
-                {group.strategies.map((strategy) => (
-                  <StrategyRow key={strategy.id} strategy={strategy} onOpen={onOpen} />
-                ))}
-              </ul>
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
 // ---- Side panel: one strategy's details -------------------------------------
 
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
@@ -448,7 +179,15 @@ function Fields({ items }: { items: readonly { label: string; value: ReactNode }
   );
 }
 
-function StrategyDrawer({ strategy, today, onClose }: { strategy: Strategy | undefined; today: string; onClose: () => void }) {
+function StrategyDrawer({
+  strategy,
+  today,
+  onClose,
+}: {
+  strategy: Strategy | undefined;
+  today: string;
+  onClose: () => void;
+}) {
   const review = strategy ? reviewState(strategy.nextReview, today) : null;
   const done = strategy ? strategy.initiatives.filter((initiative) => initiative.done).length : 0;
   return (
@@ -495,7 +234,7 @@ function StrategyDrawer({ strategy, today, onClose }: { strategy: Strategy | und
             </DetailSection>
 
             <DetailSection title={`Initiatives · ${done} of ${strategy.initiatives.length} done`}>
-              <InitiativeList strategy={strategy} />
+              <InitiativeList strategy={strategy} showStatus />
             </DetailSection>
 
             <DetailSection title="Plan">
@@ -552,12 +291,11 @@ const COLUMNS: { kind: BarKind; name: string; tone: { row: string; label: string
 ];
 
 function StrategyCard({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenStrategy }) {
-  const kind = barKind(strategy.status);
   return (
     <article className="flex flex-col gap-2 rounded-[10px] border border-input bg-card px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <Tag className="h-5 text-[11px]">{strategy.goal}</Tag>
-        {kind === "other" ? <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} /> : null}
+        {needsStatusBadge(strategy.status) ? <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} /> : null}
       </div>
       <button
         type="button"
@@ -718,15 +456,13 @@ export function StrategyRoadmap({
         <MetricCard tone="amber" label="Reviews overdue" value={formatNumber(overdue)} detail="Next review date has passed" />
       </MetricGrid>
 
-      <Timeline strategies={strategies} today={today} />
-
       <Panel
         flush
         id="goals"
-        title="Goals, strategies and initiatives"
+        title="Initiatives"
         description={
           <>
-            Open a strategy for its KPI, work done, owner and review date. Live from{" "}
+            Group them and pick columns; statuses come from Teamwork. Live from{" "}
             <ExternalLink href={projectUrl} className="font-medium">
               {projectName}
             </ExternalLink>{" "}
@@ -745,10 +481,18 @@ export function StrategyRoadmap({
           />
         }
       >
-        {view === "board" ? <StrategyBoard strategies={strategies} onOpen={setOpenId} /> : <GoalList goals={goals} onOpen={setOpenId} />}
+        {view === "board" ? (
+          <StrategyBoard strategies={strategies} onOpen={setOpenId} />
+        ) : (
+          <RoadmapList strategies={strategies} today={today} onOpen={setOpenId} />
+        )}
       </Panel>
 
-      <StrategyDrawer strategy={strategies.find((strategy) => strategy.id === openId)} today={today} onClose={() => setOpenId(null)} />
+      <StrategyDrawer
+        strategy={strategies.find((strategy) => strategy.id === openId)}
+        today={today}
+        onClose={() => setOpenId(null)}
+      />
 
     </>
   );

@@ -57,11 +57,11 @@ describe("mapRoadmap", () => {
       lists,
       [
         task({ id: 3, name: "CRO Optimization", tasklistId: 11, progress: 10, description: "Goal type: Primary\nStatus: In Progress\nKPI target: 0.8\nKPI unit: %\nKPI current: 0.4" }),
-        task({ id: 31, name: "CTAs improvement", tasklistId: 11, parentTaskId: 3, displayOrder: 2 }),
+        task({ id: 31, name: "CTAs improvement", tasklistId: 11, parentTaskId: 3, displayOrder: 2, description: "Status: In Progress" }),
         task({ id: 30, name: "Landing Pages Improvements", tasklistId: 11, parentTaskId: 3, displayOrder: 1, status: "completed" }),
         task({ id: 1, name: "Create SEO Funnels", progress: 30, startDate: "2026-05-18", dueDate: "2026-08-18", description: PLAIN, displayOrder: 1 }),
         task({ id: 2, name: "Lead Magnet Tool", displayOrder: 2, description: "KPI target: 35\nKPI unit: leads/month\nKPI current: 0" }),
-        task({ id: 11, name: "Create BOFU page", parentTaskId: 1 }),
+        task({ id: 11, name: "Create BOFU page", parentTaskId: 1, startDate: "2026-05-18T00:00:00Z", dueDate: "2026-08-18" }),
       ],
       BASE,
     );
@@ -87,12 +87,40 @@ describe("mapRoadmap", () => {
       duration: "90 days",
       taskUrl: `${BASE}/app/tasks/1`,
     });
-    expect(funnels!.initiatives).toEqual([{ id: "tw-11", name: "Create BOFU page", done: false, dueDate: null, url: `${BASE}/app/tasks/11` }]);
-    expect(magnet).toMatchObject({ priority: "Other", status: "Not set", initiatives: [] });
-    expect(cro!.initiatives.map((i) => [i.name, i.done])).toEqual([
-      ["Landing Pages Improvements", true],
-      ["CTAs improvement", false],
+    expect(funnels!.initiatives).toEqual([
+      {
+        id: "tw-11",
+        name: "Create BOFU page",
+        done: false,
+        status: "In Progress",
+        startDate: "2026-05-18",
+        dueDate: "2026-08-18",
+        url: `${BASE}/app/tasks/11`,
+      },
     ]);
+    expect(magnet).toMatchObject({ priority: "Other", status: "Not set", initiatives: [] });
+    expect(cro!.initiatives.map((i) => [i.name, i.done, i.status])).toEqual([
+      ["Landing Pages Improvements", true, "Completed"],
+      ["CTAs improvement", false, "In Progress"],
+    ]);
+  });
+
+  it("reads an initiative's status from Teamwork: completed, typed, progress, its strategy's, or not started", () => {
+    const [strategy, other] = mapRoadmap(
+      lists,
+      [
+        task({ id: 1, tasklistId: 10 }),
+        task({ id: 6, tasklistId: 11, description: "Status: Planned" }),
+        task({ id: 7, parentTaskId: 6 }),
+        task({ id: 2, parentTaskId: 1, status: "completed", description: "Status: In Review" }),
+        task({ id: 3, parentTaskId: 1, description: "Status: Pending", progress: 40 }),
+        task({ id: 4, parentTaskId: 1, progress: 40 }),
+        task({ id: 5, parentTaskId: 1 }),
+      ],
+      BASE,
+    );
+    expect(strategy!.initiatives.map((i) => i.status)).toEqual(["Completed", "Pending", "In Progress", "Not started"]);
+    expect(other!.initiatives.map((i) => i.status)).toEqual(["Planned"]);
   });
 
   it("shows a completed strategy as Completed and fully done", () => {

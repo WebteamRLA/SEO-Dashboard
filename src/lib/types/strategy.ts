@@ -5,6 +5,9 @@ export interface StrategyInitiative {
   id: string;
   name: string;
   done: boolean;
+  /** "Planned", "In Progress", or "Completed" once the subtask is completed: from its description's "Status:" line. */
+  status: string;
+  startDate: ISODate | null;
   dueDate: ISODate | null;
   /** The subtask in Teamwork. */
   url: string | null;

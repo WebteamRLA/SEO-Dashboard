@@ -1,3 +1,4 @@
+import { DEFAULT_INITIATIVE_STATUS } from "@/lib/domain/strategy";
 import type { Strategy, StrategyInitiative } from "@/lib/types";
 
 /**
@@ -10,7 +11,12 @@ import type { Strategy, StrategyInitiative } from "@/lib/types";
  * - The strategy's description holds "Key: value" lines: Goal type, KPI target,
  *   KPI unit, KPI current, Owner team, Status, Next review and Timeline days.
  *   Other lines, such as links to outside documents, are ignored.
+ * - An initiative's status is what Teamwork holds: Completed when the subtask
+ *   is completed, else its description's "Status:" line (Pending, In Review…),
+ *   else In Progress when its progress is above 0, else its strategy's status
+ *   (the one the board shows), else Not started.
  */
+
 
 export interface RoadmapTask {
   id: number;
@@ -85,13 +91,22 @@ export function mapRoadmap(tasklists: readonly RoadmapTasklist[], tasks: readonl
   return tops.map((task, index): Strategy => {
     const fields = descriptionFields(task.description);
     const done = task.status === "completed";
-    const initiatives: StrategyInitiative[] = [...(children.get(task.id) ?? [])].sort(byOrder).map((sub) => ({
-      id: `tw-${sub.id}`,
-      name: sub.name.trim(),
-      done: sub.status === "completed",
-      dueDate: day(sub.dueDate),
-      url: taskLink(baseUrl, sub.id),
-    }));
+    const status = done ? "Completed" : fields.status || "Not set";
+    const initiatives: StrategyInitiative[] = [...(children.get(task.id) ?? [])].sort(byOrder).map((sub) => {
+      const subDone = sub.status === "completed";
+      return {
+        id: `tw-${sub.id}`,
+        name: sub.name.trim(),
+        done: subDone,
+        status: subDone
+          ? "Completed"
+          : descriptionFields(sub.description).status ||
+            ((sub.progress ?? 0) > 0 ? "In Progress" : status === "Not set" ? DEFAULT_INITIATIVE_STATUS : status),
+        startDate: day(sub.startDate),
+        dueDate: day(sub.dueDate),
+        url: taskLink(baseUrl, sub.id),
+      };
+    });
     const days = fields["timeline days"] ? Number.parseInt(fields["timeline days"], 10) : Number.NaN;
     const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.min(100, Math.max(0, Math.round(task.progress))) : null;
     return {
@@ -110,7 +125,7 @@ export function mapRoadmap(tasklists: readonly RoadmapTasklist[], tasks: readonl
       kpiUnit: fields["kpi unit"] ?? null,
       owner: fields["owner team"] ?? fields.owner ?? null,
       workProgress: done ? 100 : progress,
-      status: done ? "Completed" : fields.status || "Not set",
+      status,
       taskUrl: taskLink(baseUrl, task.id),
       updatedAt: task.updatedAt ?? "",
     };

@@ -6,6 +6,12 @@ import type { Strategy } from "@/lib/types/strategy";
  * of the text.
  */
 
+/**
+ * The status of an open initiative with no status, no progress and no
+ * strategy status in Teamwork. Statuses are read from Teamwork, never set here.
+ */
+export const DEFAULT_INITIATIVE_STATUS = "Not started";
+
 const NUMBER = String.raw`(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?`;
 const KPI_PATTERN = new RegExp(String.raw`\$?\s*${NUMBER}(?:\s*[-–]\s*\$?\s*${NUMBER})?`);
 

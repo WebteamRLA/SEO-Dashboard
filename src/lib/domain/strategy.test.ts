@@ -120,8 +120,8 @@ describe("goalProgress", () => {
 
 describe("groupByGoal", () => {
   it("keeps Teamwork's goal order and counts initiatives", () => {
-    const done = { id: "i1", name: "Done", done: true, dueDate: null, url: null };
-    const open = { id: "i2", name: "Open", done: false, dueDate: null, url: null };
+    const done = { id: "i1", name: "Done", done: true, status: "Completed", startDate: null, dueDate: null, url: null };
+    const open = { id: "i2", name: "Open", done: false, status: "Planned", startDate: null, dueDate: null, url: null };
     const groups = groupByGoal([
       strategy({ id: "c", sortOrder: 2, priority: "Secondary", goal: "Traffic" }),
       strategy({ id: "b", sortOrder: 1, goal: "Leads", initiatives: [open] }),
