@@ -162,3 +162,38 @@ export async function setSubmissionStatus(id: unknown, status: unknown): Promise
   // Leads in or out, with the Teamwork card made or removed to match.
   return setSubmissionLead(id, status === "lead");
 }
+
+/**
+ * Deletes a submission from the dashboard for good. Admins only, as there is
+ * no undo. A lead's Teamwork card goes to Teamwork's trash first; when
+ * Teamwork refuses, nothing is deleted, so no card is left pointing nowhere.
+ * The website keeps its own copy of the entry.
+ */
+export async function deleteSubmission(id: unknown): Promise<LeadTagResult> {
+  const user = await requireSessionUser();
+  if (user.role !== "admin") return { ok: false, error: "Only admins can delete submissions." };
+  if (!validId(id)) return { ok: false, error: NOT_FOUND };
+
+  const db = createDb();
+  try {
+    const row = await db.formSubmission.findUnique({ where: { id }, select: { teamworkTaskId: true } });
+    if (!row) return { ok: false, error: NOT_FOUND };
+    if (row.teamworkTaskId) {
+      try {
+        await deleteLeadCard(row.teamworkTaskId);
+      } catch (error) {
+        console.error("Deleting a submission's Teamwork card failed:", describeError(error));
+        return { ok: false, error: `Nothing was deleted: Teamwork did not delete its card. ${teamworkReason(error)}` };
+      }
+    }
+    await db.formSubmission.deleteMany({ where: { id } });
+  } catch (error) {
+    console.error("Deleting a submission failed:", describeError(error));
+    return { ok: false, error: "The submission could not be deleted. Try again." };
+  } finally {
+    await releaseDb(db);
+  }
+  // It may have been a lead: Leads, Overview, Revenue and the bell change too.
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

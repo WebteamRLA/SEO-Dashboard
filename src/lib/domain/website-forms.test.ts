@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanFormName, elementorWebhookAddress, formsWebhookAddress, isLeadForm, withLeadForm } from "./website-forms";
+import { cleanFormName, elementorWebhookAddress, formsWebhookAddress, isLeadForm, submissionSourceOf, withLeadForm } from "./website-forms";
 
 describe("formsWebhookAddress", () => {
   it("builds the address from the dashboard's own address", () => {
@@ -42,5 +42,15 @@ describe("lead forms", () => {
     expect(cleanFormName("")).toBeNull();
     expect(cleanFormName("Website form")).toBeNull();
     expect(cleanFormName(42)).toBeNull();
+  });
+});
+
+describe("submissionSourceOf", () => {
+  it("tells which form plugin sent an entry from its stored key", () => {
+    expect(submissionSourceOf("fluentforms:123:0123456789abcdef")).toBe("fluent-forms");
+    expect(submissionSourceOf("fluentforms:content:abc")).toBe("fluent-forms");
+    expect(submissionSourceOf("elementor:content:abc")).toBe("elementor");
+    expect(submissionSourceOf("sheet:42")).toBe("other");
+    expect(submissionSourceOf("elementorish")).toBe("other");
   });
 });

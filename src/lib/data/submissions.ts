@@ -1,4 +1,5 @@
 import "server-only";
+import { submissionSourceOf } from "@/lib/domain/website-forms";
 import type { FormSubmission, SubmissionField } from "@/lib/types";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
@@ -15,6 +16,7 @@ function toFields(value: unknown): SubmissionField[] {
 
 const COLUMNS = {
   id: true,
+  entryKey: true,
   formName: true,
   submittedAt: true,
   spam: true,
@@ -32,14 +34,17 @@ const COLUMNS = {
 } as const;
 
 type Row = { [K in keyof typeof COLUMNS]: unknown } & {
+  entryKey: string;
   submittedAt: Date;
   leadTaggedAt: Date | null;
   fields: unknown;
 };
 
-function toSubmission<T extends Row>(row: T) {
+/** The stored row as the app sees it: the entry key only tells which plugin sent it. */
+function toSubmission<T extends Row>({ entryKey, ...row }: T) {
   return {
     ...row,
+    source: submissionSourceOf(entryKey),
     submittedAt: row.submittedAt.toISOString(),
     leadTaggedAt: row.leadTaggedAt?.toISOString() ?? null,
     fields: toFields(row.fields),

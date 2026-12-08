@@ -2,9 +2,10 @@
 
 import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, FileInput, Loader2 } from "lucide-react";
+import { FileInput, Loader2, MoreHorizontal, PanelRightOpen, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { RankedBars } from "@/components/charts/ranked-bars";
+import { ConfirmDialog } from "@/components/data/confirm-dialog";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
 import { ALL, FilterSelect } from "@/components/data/filter-select";
@@ -12,15 +13,26 @@ import { MetricCard, MetricGrid } from "@/components/data/metric-card";
 import { Panel } from "@/components/data/panel";
 import { SearchInput } from "@/components/data/search-input";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { isWithin, type DateRange } from "@/lib/date-range";
 import { formatDate, formatDateTime } from "@/lib/format";
-import type { FormSubmission } from "@/lib/types";
+import { SUBMISSION_SOURCE_LABEL } from "@/lib/domain/website-forms";
+import type { FormSubmission, SubmissionSource } from "@/lib/types";
 import { emailLink, Fields, websiteLink } from "@/features/leads/lead-detail";
 import { ACTIVE_FILTER_CLASS, ClearFiltersButton, plural, ToolbarTextButton } from "@/features/leads/lead-ui";
-import { setSubmissionStatus, type SubmissionStatus } from "@/server/submissions/actions";
+import { deleteSubmission, setSubmissionStatus, type SubmissionStatus } from "@/server/submissions/actions";
 import { cn } from "@/lib/utils";
+
+/** The form plugins, in the order the Source filter lists them. */
+const SOURCES: SubmissionSource[] = ["fluent-forms", "elementor", "other"];
 
 const LEAD_FILTER = [
   { value: "lead", label: "Leads" },
@@ -76,6 +88,107 @@ function useSubmissionStatus() {
     isBusy: (submission: FormSubmission) => busy[submission.id] === true,
     change,
   };
+}
+
+/** Deleting a submission: asks first, hides it at once, brings it back if the delete fails. */
+function useSubmissionDelete(onDeleted: (id: string) => void) {
+  const router = useRouter();
+  const [asking, setAsking] = useState<FormSubmission | null>(null);
+  const [deleted, setDeleted] = useState<Set<string>>(() => new Set());
+  const [, startTransition] = useTransition();
+
+  function confirm() {
+    const submission = asking;
+    if (!submission) return;
+    setAsking(null);
+    setDeleted((current) => new Set(current).add(submission.id));
+    onDeleted(submission.id);
+    startTransition(async () => {
+      let result: Awaited<ReturnType<typeof deleteSubmission>>;
+      try {
+        result = await deleteSubmission(submission.id);
+      } catch {
+        result = { ok: false, error: "The submission could not be deleted. Check your connection and try again." };
+      }
+      if (!result.ok) {
+        setDeleted((current) => {
+          const next = new Set(current);
+          next.delete(submission.id);
+          return next;
+        });
+        toast.error(result.error);
+        return;
+      }
+      toast.success(`${sender(submission)}'s submission deleted`);
+      router.refresh();
+    });
+  }
+
+  return {
+    asking,
+    ask: (submission: FormSubmission) => setAsking(submission),
+    cancel: () => setAsking(null),
+    confirm,
+    isDeleted: (submission: FormSubmission) => deleted.has(submission.id),
+  };
+}
+
+/** The ⋯ menu at the end of each row: open the submission, and (admins) delete it. */
+function RowMenu({
+  submission,
+  onOpen,
+  onDelete,
+}: {
+  submission: FormSubmission;
+  onOpen: (submission: FormSubmission) => void;
+  onDelete: ((submission: FormSubmission) => void) | null;
+}) {
+  return (
+    // The row opens the drawer on click; using the menu must not.
+    <span onClick={(event) => event.stopPropagation()} className="inline-flex">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label={`More actions for ${sender(submission)}'s submission`}
+            className="inline-flex size-8 items-center justify-center rounded-md text-[#9ca3af] outline-none hover:bg-muted hover:text-ink focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted data-[state=open]:text-ink"
+          >
+            <MoreHorizontal className="size-4" aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-[160px]">
+          <DropdownMenuItem onSelect={() => onOpen(submission)}>
+            <PanelRightOpen aria-hidden />
+            Open
+          </DropdownMenuItem>
+          {onDelete ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(submission)}>
+                <Trash2 aria-hidden />
+                Delete
+              </DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
+}
+
+/** The Delete button in the submission's side panel. */
+function DeleteButton({ submission, onDelete }: { submission: FormSubmission; onDelete: (submission: FormSubmission) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onDelete(submission)}
+      aria-label={`Delete ${sender(submission)}'s submission`}
+      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm font-medium text-ink-body outline-none hover:bg-tone-critical-bg hover:text-tone-critical-fg focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Trash2 className="size-4" aria-hidden />
+      Delete
+    </button>
+  );
 }
 
 const STATUS_STYLE: Record<SubmissionStatus, string> = {
@@ -147,6 +260,7 @@ function matches(submission: FormSubmission, query: string): boolean {
 function columns(
   open: (submission: FormSubmission) => void,
   tagging: ReturnType<typeof useSubmissionStatus>,
+  onDelete: ((submission: FormSubmission) => void) | null,
 ): Column<FormSubmission>[] {
   return [
     {
@@ -214,12 +328,12 @@ function columns(
       cell: (submission) => <StatusSelect submission={submission} tagging={tagging} />,
     },
     {
-      id: "open",
-      header: "Open submission",
+      id: "actions",
+      header: "More actions",
       srOnlyHeader: true,
       width: "2.5rem",
       align: "right",
-      cell: () => <ChevronRight className="ml-auto size-4 text-[#9ca3af]" aria-hidden />,
+      cell: (submission) => <RowMenu submission={submission} onOpen={open} onDelete={onDelete} />,
     },
   ];
 }
@@ -229,20 +343,31 @@ function columns(
  * newsletter. Follows the topbar date range. Spam stays hidden unless asked for.
  */
 export function SubmissionsView({
-  submissions,
+  submissions: received,
   range,
   periodText,
+  canDelete,
 }: {
   submissions: FormSubmission[];
   range: DateRange;
   periodText: string;
+  /** Admins may delete submissions. */
+  canDelete: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [form, setForm] = useState(ALL);
+  const [source, setSource] = useState(ALL);
   const [leadFilter, setLeadFilter] = useState(ALL);
   const tagging = useSubmissionStatus();
   const [showSpam, setShowSpam] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+  const removal = useSubmissionDelete((id) => setOpenId((current) => (current === id ? null : current)));
+  const submissions = useMemo(
+    () => received.filter((submission) => !removal.isDeleted(submission)),
+    // `removal` changes every render; its answer only changes with the ids it holds.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [received, removal.isDeleted],
+  );
 
   const inPeriod = useMemo(
     () => submissions.filter((submission) => isWithin(submission.submittedAt, range)),
@@ -264,6 +389,12 @@ export function SubmissionsView({
     [submissions],
   );
 
+  // Only the plugins that sent something, so "Other" shows only when there are such entries.
+  const sourceOptions = useMemo(() => {
+    const present = new Set(submissions.map((submission) => submission.source));
+    return SOURCES.filter((value) => present.has(value)).map((value) => ({ value, label: SUBMISSION_SOURCE_LABEL[value] }));
+  }, [submissions]);
+
   const byForm = useMemo(() => {
     const counts = new Map<string, number>();
     for (const submission of genuine) counts.set(submission.formName, (counts.get(submission.formName) ?? 0) + 1);
@@ -278,24 +409,26 @@ export function SubmissionsView({
       (showSpam || leadFilter === "spam" ? inPeriod : genuine).filter(
         (submission) =>
           (form === ALL || submission.formName === form) &&
+          (source === ALL || submission.source === source) &&
           (leadFilter === ALL || tagging.statusOf(submission) === leadFilter) &&
           matches(submission, query),
       ),
     // `tagging` changes every render; its answers only change with the overrides it holds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inPeriod, genuine, showSpam, form, leadFilter, query, tagging.statusOf],
+    [inPeriod, genuine, showSpam, form, source, leadFilter, query, tagging.statusOf],
   );
 
-  const filtered = query !== "" || form !== ALL || leadFilter !== ALL;
+  const filtered = query !== "" || form !== ALL || source !== ALL || leadFilter !== ALL;
   function clearFilters() {
     setSearch("");
     setForm(ALL);
+    setSource(ALL);
     setLeadFilter(ALL);
   }
 
   const taggedCount = genuine.filter((submission) => tagging.isLead(submission)).length;
   const opened = openId ? submissions.find((submission) => submission.id === openId) ?? null : null;
-  const tableColumns = columns((submission) => setOpenId(submission.id), tagging);
+  const tableColumns = columns((submission) => setOpenId(submission.id), tagging, canDelete ? removal.ask : null);
 
   return (
     <PageBody>
@@ -347,6 +480,14 @@ export function SubmissionsView({
               className={form !== ALL ? ACTIVE_FILTER_CLASS : undefined}
             />
             <FilterSelect
+              label="Filter by form plugin"
+              allLabel="All sources"
+              value={source}
+              options={sourceOptions}
+              onChange={setSource}
+              className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
+            />
+            <FilterSelect
               label="Filter by lead or spam"
               allLabel="All"
               value={leadFilter}
@@ -390,7 +531,21 @@ export function SubmissionsView({
         )}
       </Panel>
 
-      <SubmissionDrawer submission={opened} tagging={tagging} onClose={() => setOpenId(null)} />
+      <SubmissionDrawer submission={opened} tagging={tagging} onDelete={canDelete ? removal.ask : null} onClose={() => setOpenId(null)} />
+      <ConfirmDialog
+        open={Boolean(removal.asking)}
+        onOpenChange={(open) => (open ? null : removal.cancel())}
+        title="Delete this submission?"
+        description={
+          removal.asking
+            ? `${sender(removal.asking)}'s entry from ${removal.asking.formName} is deleted from the dashboard for good${
+                removal.asking.isLead ? ", it leaves Leads, and its Teamwork card goes to Teamwork's trash" : ""
+              }. The website keeps its own copy.`
+            : ""
+        }
+        confirmLabel="Delete"
+        onConfirm={removal.confirm}
+      />
     </PageBody>
   );
 }
@@ -408,10 +563,12 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function SubmissionDrawer({
   submission,
   tagging,
+  onDelete,
   onClose,
 }: {
   submission: FormSubmission | null;
   tagging: ReturnType<typeof useSubmissionStatus>;
+  onDelete: ((submission: FormSubmission) => void) | null;
   onClose: () => void;
 }) {
   return (
@@ -435,6 +592,7 @@ function SubmissionDrawer({
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <StatusSelect submission={submission} tagging={tagging} />
+                {onDelete ? <DeleteButton submission={submission} onDelete={onDelete} /> : null}
               </div>
             </header>
 

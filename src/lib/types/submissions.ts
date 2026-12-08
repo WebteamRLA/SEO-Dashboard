@@ -6,11 +6,16 @@ export interface SubmissionField {
   value: string;
 }
 
+/** The form plugin that sent an entry. "other" for entries from anywhere else, such as an import. */
+export type SubmissionSource = "fluent-forms" | "elementor" | "other";
+
 /** One entry from any form on the website: contact, quote, newsletter, and so on. */
 export interface FormSubmission {
   id: string;
   /** The form's name on the website, e.g. "Contact Us". */
   formName: string;
+  /** The form plugin that sent it. */
+  source: SubmissionSource;
   submittedAt: ISODateTime | null;
   /** Marked as spam by the site's spam filter or a person. Hidden unless asked for. */
   spam: boolean;

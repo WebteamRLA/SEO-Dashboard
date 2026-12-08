@@ -1,3 +1,4 @@
+import type { SubmissionSource } from "@/lib/types";
 /** The address the website's Fluent Forms webhook feeds post to. /api/submissions/fluent-forms does the same. */
 export const FORMS_WEBHOOK_PATH = "/api/leads/fluent-forms";
 
@@ -17,6 +18,20 @@ export const AUTO_LEAD_TAGGER = "Lead form (automatic)";
 export const MAX_LEAD_FORMS = 200;
 
 /** A form the dashboard has received entries from, or one marked as a lead form before its first entry. */
+/** Each form plugin's name, as the Submissions filter shows it. */
+export const SUBMISSION_SOURCE_LABEL: Record<SubmissionSource, string> = {
+  "fluent-forms": "Fluent Forms",
+  elementor: "Elementor",
+  other: "Other",
+};
+
+/** The plugin that sent an entry, read from its stored key (src/server/submissions/webhook.ts). */
+export function submissionSourceOf(entryKey: string): SubmissionSource {
+  if (entryKey.startsWith("fluentforms:")) return "fluent-forms";
+  if (entryKey.startsWith("elementor:")) return "elementor";
+  return "other";
+}
+
 export interface ReceivedForm {
   name: string;
   entries: number;
