@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import {
+  CopyField,
   DisconnectForms,
   FormsSecret,
   ReceivedForms,
@@ -27,11 +28,31 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
+/** The must-use plugin that adds the secret header to Elementor's webhook, for this dashboard only. */
+function elementorPlugin(host: string): string {
+  return `<?php
+/** Plugin Name: RLA Dashboard webhook secret */
+add_filter( 'elementor_pro/forms/webhooks/request_args', function ( $args, $record ) {
+    if ( ! defined( 'RLA_DASHBOARD_WEBHOOK_SECRET' ) ) {
+        return $args;
+    }
+    $url = (string) $record->get_form_settings( 'webhooks' );
+    if ( wp_parse_url( $url, PHP_URL_SCHEME ) !== 'https'
+        || wp_parse_url( $url, PHP_URL_HOST ) !== '${host}' ) {
+        return $args;
+    }
+    $args['headers'] = array_merge( $args['headers'] ?? [], [
+        'X-Webhook-Secret' => RLA_DASHBOARD_WEBHOOK_SECRET,
+    ] );
+    return $args;
+}, 10, 2 );`;
+}
+
 const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} label={label} />;
 
 /** Settings › Integration › Website forms: the webhook address, its secret, and disconnecting. */
 export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
-  const { canManage, serverSecret, connection, webhookAddress, lastSubmissionAt, forms } = settings;
+  const { canManage, serverSecret, connection, webhookAddress, elementorAddress, lastSubmissionAt, forms } = settings;
   const created = connection?.mode === "secret" ? connection : null;
   const off = connection?.mode === "off" ? connection : null;
   const on = Boolean(created || (!off && serverSecret));
@@ -61,7 +82,7 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         Integration
       </Link>
 
-      <Panel id="forms-connection" title="Website forms" description="Forms sent from the website through the Fluent Forms webhook fill Submissions and Leads.">
+      <Panel id="forms-connection" title="Website forms" description="Forms sent from the website through the Fluent Forms or Elementor webhook fill Submissions and Leads.">
         <div className="flex flex-col gap-5">
           <Rows rows={rows} />
           {canManage ? (
@@ -147,6 +168,44 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
               </li>
               <li>Save, then send a test entry and check that it shows on Submissions.</li>
             </ol>
+          </div>
+        </Panel>
+      ) : null}
+
+      {canManage ? (
+        <Panel
+          id="forms-setup-elementor"
+          title="Set up a form in Elementor"
+          description="Elementor Pro forms use the same secret. Elementor cannot add headers itself, so a small plugin on the website adds it."
+        >
+          <div className="flex flex-col gap-5">
+            {elementorAddress ? (
+              <CopyField label="Elementor webhook address" value={elementorAddress} />
+            ) : (
+              <p className="rounded-lg bg-tone-warning-bg px-4 py-3 text-[13px] text-ink-body">
+                The dashboard&rsquo;s own address (BETTER_AUTH_URL) is not set, so the webhook address cannot be shown.
+              </p>
+            )}
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+              <li>
+                In <code className="rounded bg-muted px-1 font-mono text-xs">wp-config.php</code>, add{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">define( &apos;RLA_DASHBOARD_WEBHOOK_SECRET&apos;, &apos;…&apos; );</code> with the
+                webhook secret. Never put the secret in the webhook address.
+              </li>
+              <li>
+                Save the plugin below as{" "}
+                <code className="rounded bg-muted px-1 font-mono text-xs">wp-content/mu-plugins/rla-dashboard-webhook.php</code>. It sends the secret
+                only to this dashboard.
+              </li>
+              <li>In Elementor, edit the form › Actions After Submit › add Webhook, and put it last.</li>
+              <li>Webhook URL: the address above. Turn on Advanced Data. Under Form Metadata, keep Date, Time and Page URL.</li>
+              <li>Update the page, then send a test entry and check that it shows on Submissions.</li>
+            </ol>
+            {elementorAddress ? (
+              <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-5 text-ink">
+                {elementorPlugin(new URL(elementorAddress).host)}
+              </pre>
+            ) : null}
           </div>
         </Panel>
       ) : null}

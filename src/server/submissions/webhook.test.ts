@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleFluentFormsWebhook } from "./webhook";
+import { handleElementorWebhook, handleFluentFormsWebhook } from "./webhook";
 
 vi.mock("server-only", () => ({}));
 const { createDb } = vi.hoisted(() => ({ createDb: vi.fn() }));
@@ -109,5 +109,78 @@ describe("Fluent Forms webhook", () => {
     const response = await post(ENTRY);
     expect(response.status).toBe(500);
     expect(JSON.stringify((console.error as unknown as ReturnType<typeof vi.fn>).mock.calls)).not.toContain("ada@example.com");
+  });
+});
+
+describe("Elementor webhook", () => {
+  const ELEMENTOR_URL = "https://seo.rightleftagency.com/api/leads/elementor";
+  // What Elementor Pro posts with "Advanced Data" on. Made-up person.
+  const BODY = new URLSearchParams({
+    "form[id]": "a1b2c3d",
+    "form[name]": "Contact Form",
+    "fields[name][id]": "name",
+    "fields[name][type]": "text",
+    "fields[name][title]": "Name",
+    "fields[name][value]": "Ada Example",
+    "fields[email][id]": "email",
+    "fields[email][type]": "email",
+    "fields[email][title]": "Email",
+    "fields[email][value]": "ada@example.com",
+    "meta[page_url][title]": "Page URL",
+    "meta[page_url][value]": "https://rightleftagency.com/contact/",
+    "meta[remote_ip][title]": "Remote IP",
+    "meta[remote_ip][value]": "192.0.2.10",
+  }).toString();
+
+  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<{ id: string }>>>;
+
+  function send(headers: Record<string, string> = {}) {
+    return handleElementorWebhook(
+      new Request(ELEMENTOR_URL, {
+        method: "POST",
+        body: BODY,
+        headers: { "content-type": "application/x-www-form-urlencoded", "x-webhook-secret": SECRET, ...headers },
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    readFormsSetting.mockReset();
+    readFormsSetting.mockResolvedValue(null);
+    upsert = vi.fn(async () => ({ id: "sub-2" }));
+    createDb.mockReset();
+    createDb.mockReturnValue({ formSubmission: { upsert } });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("stores an Advanced Data entry under an elementor key", async () => {
+    const response = await send();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "ok", id: "sub-2" });
+    const args = upsert.mock.calls[0]?.[0] as UpsertArgs;
+    expect(args.where.entryKey).toMatch(/^elementor:content:[0-9a-f]{64}$/);
+    expect(args.create).toMatchObject({
+      formName: "Contact Form",
+      name: "Ada Example",
+      email: "ada@example.com",
+      pageUrl: "https://rightleftagency.com/contact/",
+    });
+    expect(JSON.stringify(args.create.payload)).not.toContain("192.0.2.10");
+  });
+
+  it("uses the same secret as Fluent Forms", async () => {
+    expect((await send({ "x-webhook-secret": "wrong" })).status).toBe(401);
+    expect((await send({ "x-webhook-secret": "" })).status).toBe(401);
+    readFormsSetting.mockResolvedValue({ mode: "secret", secret: "dashboard-secret" });
+    expect((await send()).status).toBe(401);
+    expect((await send({ "x-webhook-secret": "dashboard-secret" })).status).toBe(200);
+    readFormsSetting.mockResolvedValue({ mode: "off" });
+    expect((await send({ "x-webhook-secret": "dashboard-secret" })).status).toBe(503);
   });
 });

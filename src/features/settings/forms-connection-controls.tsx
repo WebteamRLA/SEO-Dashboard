@@ -28,7 +28,7 @@ async function copyText(value: string, label: string): Promise<void> {
 
 const withForm = (base: string, name: string) => (name ? `${base}?form=${encodeURIComponent(name)}` : base);
 
-function CopyField({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
+export function CopyField({ label, value, secret = false }: { label: string; value: string; secret?: boolean }) {
   const copy = () => copyText(value, label);
   return (
     <div className="flex flex-col gap-1.5">

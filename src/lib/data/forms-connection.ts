@@ -1,5 +1,5 @@
 import "server-only";
-import { formsWebhookAddress, type FormsConnectionView, type ReceivedForm } from "@/lib/domain/website-forms";
+import { elementorWebhookAddress, formsWebhookAddress, type FormsConnectionView, type ReceivedForm } from "@/lib/domain/website-forms";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { getFormsConnection } from "@/server/submissions/connection";
@@ -12,6 +12,8 @@ export interface FormsSettings {
   connection: FormsConnectionView | null;
   /** The webhook address to paste into Fluent Forms, when the dashboard's address is known. */
   webhookAddress: string | null;
+  /** The webhook address to paste into Elementor Pro Forms. */
+  elementorAddress: string | null;
   lastSubmissionAt: string | null;
   /** Every form the dashboard has received, newest entry first. */
   forms: ReceivedForm[];
@@ -35,6 +37,7 @@ export async function getFormsSettings(): Promise<FormsSettings> {
       serverSecret: Boolean(process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim()),
       connection,
       webhookAddress: formsWebhookAddress(process.env.BETTER_AUTH_URL),
+      elementorAddress: elementorWebhookAddress(process.env.BETTER_AUTH_URL),
       lastSubmissionAt: forms[0]?.lastAt ?? null,
       forms,
     };

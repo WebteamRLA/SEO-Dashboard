@@ -2,19 +2,37 @@ import "server-only";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
 import { readFormsSetting } from "./connection";
-import { parseFormEncoded, toSubmission } from "./fluent-forms";
+import { redactPayload, toElementorSubmission } from "./elementor";
+import { parseFormEncoded, toSubmission, type ParsedSubmission } from "./fluent-forms";
 import { Prisma } from "@/generated/prisma/client";
 
 /**
- * Receives Fluent Forms submissions from the RLA website (Fluent Forms Pro >
- * form > Settings & Integrations > WebHook). Public, so it is guarded by a
- * shared secret sent in the `X-Webhook-Secret` header: the one an admin
- * created on Settings › Integration, otherwise FLUENT_FORMS_WEBHOOK_SECRET. Each entry is stored
- * once: a resent webhook refreshes the same row.
+ * Receives website form submissions from the RLA website:
+ *
+ * - Fluent Forms Pro (form > Settings & Integrations > WebHook), at /api/leads/fluent-forms;
+ * - Elementor Pro Forms (Actions After Submit > Webhook), at /api/leads/elementor.
+ *
+ * Public, so it is guarded by a shared secret sent in the `X-Webhook-Secret`
+ * header: the one an admin created on Settings › Integration, otherwise
+ * FLUENT_FORMS_WEBHOOK_SECRET. Both form plugins use the same secret. Each
+ * entry is stored once: a resent webhook refreshes the same row.
  *
  * Optional `?form=Contact%20Us%20Form` on the webhook URL names the form, as
  * Fluent Forms does not send the form's title in the body.
  */
+
+interface FormSource {
+  /** Prefix of the stored entry key. Never change it: existing rows are found by it. */
+  key: string;
+  /** For the server log. */
+  label: string;
+  toSubmission: (body: Record<string, unknown>, context: { formName: string | null; siteUrl: string }) => ParsedSubmission | null;
+  /** The body as stored. */
+  payloadOf: (body: Record<string, unknown>) => Record<string, unknown>;
+}
+
+const FLUENT_FORMS: FormSource = { key: "fluentforms", label: "Fluent Forms", toSubmission, payloadOf: (body) => body };
+const ELEMENTOR: FormSource = { key: "elementor", label: "Elementor", toSubmission: toElementorSubmission, payloadOf: redactPayload };
 
 const NO_STORE = { "cache-control": "no-store" };
 /** Form posts are small. Anything larger is not a genuine submission. */
@@ -82,12 +100,12 @@ function parseBody(raw: string, contentType: string): unknown {
 }
 
 /** The secret forms must send, or why none is accepted. */
-async function expectedSecret(): Promise<{ secret: string } | { refused: "disconnected" | "not-configured" | "error" }> {
+async function expectedSecret(source: FormSource): Promise<{ secret: string } | { refused: "disconnected" | "not-configured" | "error" }> {
   let saved;
   try {
     saved = await readFormsSetting();
   } catch (error) {
-    console.error("Fluent Forms webhook could not read its setting:", describeError(error));
+    console.error(`${source.label} webhook could not read its setting:`, describeError(error));
     return { refused: "error" };
   }
   if (saved?.mode === "off") return { refused: "disconnected" };
@@ -96,12 +114,20 @@ async function expectedSecret(): Promise<{ secret: string } | { refused: "discon
   return secret ? { secret } : { refused: "not-configured" };
 }
 
-export async function handleFluentFormsWebhook(request: Request): Promise<Response> {
-  const setting = await expectedSecret();
+export function handleFluentFormsWebhook(request: Request): Promise<Response> {
+  return handleFormWebhook(request, FLUENT_FORMS);
+}
+
+export function handleElementorWebhook(request: Request): Promise<Response> {
+  return handleFormWebhook(request, ELEMENTOR);
+}
+
+async function handleFormWebhook(request: Request, source: FormSource): Promise<Response> {
+  const setting = await expectedSecret(source);
   if ("refused" in setting) {
     if (setting.refused === "error") return reply(500, { status: "error" });
     if (setting.refused === "disconnected") return reply(503, { status: "disconnected" });
-    console.error("Fluent Forms webhook rejected: FLUENT_FORMS_WEBHOOK_SECRET is not set");
+    console.error(`${source.label} webhook rejected: FLUENT_FORMS_WEBHOOK_SECRET is not set`);
     return reply(503, { status: "not-configured" });
   }
   const expected = setting.secret;
@@ -125,13 +151,13 @@ export async function handleFluentFormsWebhook(request: Request): Promise<Respon
     return reply(400, { status: "invalid-body" });
   }
 
-  let submission: ReturnType<typeof toSubmission>;
+  let submission: ParsedSubmission | null;
   let payload: Prisma.InputJsonValue;
   try {
     const formParam = new URL(request.url).searchParams.get("form")?.trim().slice(0, 200) || null;
     const siteUrl = (process.env.WEBSITE_URL?.trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
-    submission = toSubmission(body as Record<string, unknown>, { formName: formParam, siteUrl });
-    payload = JSON.parse(JSON.stringify(body)) as Prisma.InputJsonValue;
+    submission = source.toSubmission(body as Record<string, unknown>, { formName: formParam, siteUrl });
+    payload = JSON.parse(JSON.stringify(source.payloadOf(body as Record<string, unknown>))) as Prisma.InputJsonValue;
   } catch {
     // Absurdly deep nesting overflows the flattener; no real form sends it.
     return reply(400, { status: "invalid-body" });
@@ -143,8 +169,8 @@ export async function handleFluentFormsWebhook(request: Request): Promise<Respon
   // site's entry 123. Without an id, the same answers count as the same entry.
   const identityHash = toHex(await sha256(submission.identity));
   const entryKey = submission.entryId
-    ? `fluentforms:${submission.entryId}:${identityHash.slice(0, 16)}`
-    : `fluentforms:content:${identityHash}`;
+    ? `${source.key}:${submission.entryId}:${identityHash.slice(0, 16)}`
+    : `${source.key}:content:${identityHash}`;
 
   const data = {
     entryId: submission.entryId,
@@ -172,7 +198,7 @@ export async function handleFluentFormsWebhook(request: Request): Promise<Respon
     // Two copies of one webhook at once: the other request stored it.
     if (isUniqueViolation(error)) return reply(200, { status: "ok" });
     // No request body in the log: it holds personal details.
-    console.error("Fluent Forms webhook failed to store a submission:", describeError(error));
+    console.error(`${source.label} webhook failed to store a submission:`, describeError(error));
     return reply(500, { status: "error" });
   } finally {
     await releaseDb(db);

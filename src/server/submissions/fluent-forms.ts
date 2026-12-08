@@ -93,7 +93,7 @@ export function parseFormEncoded(body: string): Record<string, unknown> {
 }
 
 /** Field names RLA forms are likely to use, best match first. Keys are flattened and lower-cased. */
-const FIELDS = {
+export const FIELDS = {
   // Fluent Forms adds the stored entry under `__submission` (id, status, source_url, ...).
   entryId: ["__submission.id", "entry_id", "submission_id", "_submission_id", "submission.id"],
   formName: ["form_title", "form_name", "rla_form_name"],
@@ -123,7 +123,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** The first of `keys` with a value. */
-function pick(fields: FlatFields, keys: readonly string[]): string | null {
+export function pick(fields: FlatFields, keys: readonly string[]): string | null {
   for (const key of keys) {
     if (fields[key]) return fields[key];
   }
