@@ -8,7 +8,10 @@ export async function getAiVisibilityConfig(): Promise<{ config: AiVisibilityCon
   try {
     const row = await db.applicationSetting.findUnique({ where: { key: AI_VISIBILITY_SETTING } });
     const saved = row ? parseAiVisibilityConfig(row.value) : null;
-    return saved ? { config: saved, custom: true } : { config: DEFAULT_AI_VISIBILITY_CONFIG, custom: false };
+    if (!saved) return { config: DEFAULT_AI_VISIBILITY_CONFIG, custom: false };
+    // A list saved before each question had its own AI tool cannot be read: ask the starting questions.
+    const questions = saved.questions.length > 0 ? saved.questions : DEFAULT_AI_VISIBILITY_CONFIG.questions;
+    return { config: { ...saved, questions }, custom: true };
   } finally {
     await releaseDb(db);
   }

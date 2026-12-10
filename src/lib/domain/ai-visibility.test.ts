@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
-  addQuestion,
+  AI_TOOL_IDS,
   buildAiVisibilityView,
-  MAX_QUESTIONS,
-  removeQuestion,
   DEFAULT_AI_VISIBILITY_CONFIG,
   mentions,
   ownPage,
   parseAiVisibilityConfig,
   questionId,
   readAnswer,
+  readStoredResult,
+  setQuestion,
   type AiCheckResult,
+  type AiCheckResultV1,
   type StoredCheck,
   type ToolAnswer,
 } from "./ai-visibility";
@@ -56,22 +57,33 @@ describe("ownPage", () => {
 });
 
 describe("settings", () => {
-  it("ships 50 distinct questions and three competitors", () => {
-    expect(DEFAULT_AI_VISIBILITY_CONFIG.questions).toHaveLength(50);
-    expect(new Set(DEFAULT_AI_VISIBILITY_CONFIG.questions.map((q) => q.id)).size).toBe(50);
+  it("ships one question per AI tool and three competitors", () => {
+    expect(DEFAULT_AI_VISIBILITY_CONFIG.questions.map((q) => q.tool)).toEqual(AI_TOOL_IDS);
+    expect(new Set(DEFAULT_AI_VISIBILITY_CONFIG.questions.map((q) => q.id)).size).toBe(5);
     expect(DEFAULT_AI_VISIBILITY_CONFIG.competitors.map((c) => c.name)).toEqual(["Directive", "SimpleTiger", "Kalungi"]);
   });
 
-  it("cleans input: trims, drops blanks and repeats, reads domains from URLs", () => {
+  it("cleans input: trims, keeps one question per known tool, reads domains from URLs", () => {
     const config = parseAiVisibilityConfig({
       brand: { name: "  Acme  ", aliases: ["Acme", " ACME Inc "], domain: "https://www.acme.com/about" },
       competitors: [{ name: "Acme" }, { name: "Beta", domain: "not a domain" }, { name: "" }],
-      questions: [{ text: "Who is best?", topic: "" }, { text: "who   is BEST?", topic: "x" }, { text: "  " }],
+      questions: [
+        { tool: "claude", text: "  Who   is best? " },
+        { tool: "claude", text: "A second one" },
+        { tool: "chatgpt", text: "Top agency?" },
+        { tool: "gemini", text: "  " },
+        { tool: "bing", text: "Unknown tool" },
+        { text: "No tool" },
+        null,
+      ],
     });
     expect(config).toEqual({
       brand: { name: "Acme", aliases: ["ACME Inc"], domain: "acme.com" },
       competitors: [{ name: "Beta", aliases: [], domain: null }],
-      questions: [{ id: questionId("Who is best?"), text: "Who is best?", topic: "Other" }],
+      questions: [
+        { id: questionId("Top agency?"), text: "Top agency?", tool: "chatgpt" },
+        { id: questionId("Who is best?"), text: "Who is best?", tool: "claude" },
+      ],
     });
     expect(parseAiVisibilityConfig({ brand: { name: "" } })).toBeNull();
   });
@@ -90,34 +102,34 @@ describe("readAnswer", () => {
 
 const yes = (cited: string[] = [], competitors: string[] = []): ToolAnswer => ({ ok: true, brand: true, competitors, cited, sources: 1 });
 const no = (competitors: string[] = []): ToolAnswer => ({ ok: true, brand: false, competitors, cited: [], sources: 1 });
-const failed: ToolAnswer = { ok: false, error: "timeout", brand: false, competitors: [], cited: [], sources: 0 };
 
-function check(id: string, at: string, answers: Partial<Record<"chatgpt" | "claude", Record<string, ToolAnswer>>>, claudeDown = false): StoredCheck {
+/** A check asking ChatGPT question "a" and Claude question "b". Null: the tool failed. */
+function check(id: string, at: string, chatgpt: ToolAnswer | null, claude: ToolAnswer | null): StoredCheck {
+  const run = (question: string, answer: ToolAnswer | null) =>
+    answer ? { status: "ok" as const, model: null, answers: { [question]: answer } } : { status: "error" as const, model: null, error: "Out of credit.", answers: {} };
   const result: AiCheckResult = {
-    version: 1,
+    version: 2,
     brand: BRAND,
     competitors: [DIRECTIVE],
     questions: [
-      { id: "a", text: "Question A", topic: "Agencies" },
-      { id: "b", text: "Question B", topic: "Cost" },
+      { id: "a", text: "Question A", tool: "chatgpt" },
+      { id: "b", text: "Question B", tool: "claude" },
     ],
-    tools: {
-      chatgpt: { status: "ok", model: null, answers: answers.chatgpt ?? {} },
-      claude: claudeDown ? { status: "error", model: null, error: "login", answers: {} } : { status: "ok", model: "x", answers: answers.claude ?? {} },
-    },
+    tools: { chatgpt: run("a", chatgpt), claude: run("b", claude) },
   };
   return { id, at, result };
 }
 
 describe("buildAiVisibilityView", () => {
   const checks = [
-    check("c1", "2026-10-26T13:00:00Z", { chatgpt: { a: no(["Directive"]), b: no() }, claude: { a: no(), b: no() } }),
-    check("c2", "2026-11-02T13:00:00Z", { chatgpt: { a: yes(["/seo/"]), b: no() }, claude: { a: no(["Directive"]), b: failed } }),
-    check("c3", "2026-11-09T13:00:00Z", { chatgpt: { a: yes(["/seo/", "/"]), b: yes() }, claude: { a: yes(["/seo/"]), b: no() } }),
+    check("c1", "2026-10-26T13:00:00Z", no(["Directive"]), no()),
+    check("c2", "2026-11-02T13:00:00Z", yes(["/seo/"]), null),
+    check("c3", "2026-11-09T13:00:00Z", yes(["/seo/", "/"]), yes(["/seo/"], ["Directive"])),
   ];
+  const november = { from: "2026-11-01", to: "2026-11-30" };
 
-  it("shows the latest check in the period against the last one before it", () => {
-    const view = buildAiVisibilityView(checks, { from: "2026-11-01", to: "2026-11-30" }, "2026-11-15");
+  it("counts one recommendation per tool, against the last check before the period", () => {
+    const view = buildAiVisibilityView(checks, november, "2026-11-15");
     expect(view.snapshot).toEqual({ id: "c3", date: "2026-11-09", questions: 2 });
     expect(view.recommended).toBe(2);
     expect(view.baseline).toEqual({ date: "2026-10-26", kind: "before-period", recommended: 0, citedPages: 0 });
@@ -126,22 +138,22 @@ describe("buildAiVisibilityView", () => {
       ["2026-11-09", 2],
     ]);
     expect(view.pages).toEqual([
-      { path: "/seo/", answers: 2, tools: ["chatgpt", "claude"] },
-      { path: "/", answers: 1, tools: ["chatgpt"] },
+      { path: "/seo/", tools: ["chatgpt", "claude"] },
+      { path: "/", tools: ["chatgpt"] },
     ]);
     expect(view.companies).toEqual([
-      { name: "Right Left Agency", isBrand: true, tools: { chatgpt: 2, perplexity: null, claude: 1, gemini: null, "google-ai": null }, total: 2 },
-      { name: "Directive", isBrand: false, tools: { chatgpt: 0, perplexity: null, claude: 0, gemini: null, "google-ai": null }, total: 0 },
+      { name: "Right Left Agency", isBrand: true, tools: { chatgpt: 1, perplexity: null, claude: 1, gemini: null, "google-ai": null }, total: 2 },
+      { name: "Directive", isBrand: false, tools: { chatgpt: 0, perplexity: null, claude: 1, gemini: null, "google-ai": null }, total: 1 },
     ]);
+    expect(view.gaps).toEqual([]);
   });
 
-  it("dates each question's first recommendation and sorts the most recommended first", () => {
-    const view = buildAiVisibilityView(checks, { from: "2026-11-01", to: "2026-11-30" }, "2026-11-15", () => ({ chatgpt: { a: "Pick Right Left Agency" } }));
-    expect(view.questions.map((q) => [q.id, q.score, q.firstRecommended])).toEqual([
-      ["a", 2, "2026-11-02"],
-      ["b", 1, "2026-11-09"],
+  it("gives each question its tool's verdict, answer and first recommendation", () => {
+    const view = buildAiVisibilityView(checks, november, "2026-11-15", () => ({ chatgpt: { a: "Pick Right Left Agency" } }));
+    expect(view.questions).toEqual([
+      { id: "a", text: "Question A", tool: "chatgpt", verdict: "yes", excerpt: "Pick Right Left Agency", competitors: [], firstRecommended: "2026-11-02" },
+      { id: "b", text: "Question B", tool: "claude", verdict: "yes", excerpt: null, competitors: ["Directive"], firstRecommended: "2026-11-09" },
     ]);
-    expect(view.questions[0]!.excerpts).toEqual({ chatgpt: "Pick Right Left Agency" });
   });
 
   it("says when tracking started inside the period", () => {
@@ -150,66 +162,73 @@ describe("buildAiVisibilityView", () => {
     expect(view.baseline?.date).toBe("2026-10-26");
   });
 
-  it("falls back to the latest earlier check when the period has none, and reports gaps", () => {
-    const withGap = [...checks, check("c4", "2026-11-16T13:00:00Z", { chatgpt: { a: yes(), b: failed } }, true)];
-    const view = buildAiVisibilityView(withGap, { from: "2026-12-01", to: "2026-12-31" }, "2026-12-03");
+  it("falls back to the latest earlier check when the period has none, and groups tools that failed the same way", () => {
+    const view = buildAiVisibilityView([...checks, check("c4", "2026-11-16T13:00:00Z", null, null)], { from: "2026-12-01", to: "2026-12-31" }, "2026-12-03");
     expect(view.snapshot?.id).toBe("c4");
     expect(view.snapshotBeforePeriod).toBe(true);
     expect(view.checks).toEqual([]);
-    expect(view.gaps).toEqual([
-      { tool: "chatgpt", failed: false, error: null, missing: 1 },
-      { tool: "claude", failed: true, error: "login", missing: 2 },
-    ]);
-    expect(view.questions.find((q) => q.id === "b")!.tools.chatgpt).toBe("none");
+    expect(view.gaps).toEqual([{ tools: ["chatgpt", "claude"], error: "Out of credit." }]);
+    expect(view.questions.map((q) => q.verdict)).toEqual(["none", "none"]);
+    expect(view.companies[0]!.tools.chatgpt).toBeNull();
   });
 
   it("is empty before the first check", () => {
-    const view = buildAiVisibilityView([], { from: "2026-11-01", to: "2026-11-30" }, "2026-11-15");
+    const view = buildAiVisibilityView([], november, "2026-11-15");
     expect(view.snapshot).toBeNull();
     expect(view.trackingSince).toBeNull();
   });
 });
 
-describe("addQuestion", () => {
-  const config = DEFAULT_AI_VISIBILITY_CONFIG;
-
-  it("adds a cleaned question at the end, under its topic", () => {
-    const edit = addQuestion(config, '  “Best SEO agency   for fintech startups”  ', "Industries");
-    expect(edit.ok).toBe(true);
-    if (!edit.ok) return;
-    expect(edit.question).toEqual({ id: questionId("Best SEO agency for fintech startups"), text: "Best SEO agency for fintech startups", topic: "Industries" });
-    expect(edit.config.questions).toHaveLength(config.questions.length + 1);
-    expect(edit.config.questions.at(-1)).toEqual(edit.question);
-    expect(config.questions).toHaveLength(DEFAULT_AI_VISIBILITY_CONFIG.questions.length);
+describe("readStoredResult", () => {
+  it("narrows a check that asked every tool everything to each tool's own question", () => {
+    const [chatgpt, perplexity] = DEFAULT_AI_VISIBILITY_CONFIG.questions;
+    const stored: AiCheckResultV1 = {
+      version: 1,
+      brand: BRAND,
+      competitors: [DIRECTIVE],
+      questions: [chatgpt!, perplexity!].map(({ id, text }) => ({ id, text, topic: "Agencies" })),
+      tools: {
+        // ChatGPT answered only Perplexity's question before the credit ran out.
+        chatgpt: { status: "ok", model: null, error: "Out of credit.", answers: { [perplexity!.id]: yes() } },
+        perplexity: { status: "ok", model: "sonar", error: "Out of credit.", answers: { [chatgpt!.id]: yes(), [perplexity!.id]: no(["Directive"]) } },
+      },
+    };
+    const result = readStoredResult(stored);
+    expect(result.questions).toEqual(DEFAULT_AI_VISIBILITY_CONFIG.questions);
+    expect(result.tools).toEqual({
+      chatgpt: { status: "error", model: null, error: "Out of credit.", answers: {} },
+      perplexity: { status: "ok", model: "sonar", answers: { [perplexity!.id]: no(["Directive"]) } },
+    });
   });
 
-  it("files a question with no topic under Other", () => {
-    const edit = addQuestion(config, "Who builds SaaS pricing pages?", " ");
-    expect(edit.ok && edit.question.topic).toBe("Other");
-  });
-
-  it("refuses an empty, duplicate or too long question, and a full list", () => {
-    expect(addQuestion(config, "   ", "Cost")).toEqual({ ok: false, error: "Type a question first." });
-    expect(addQuestion(config, config.questions[0]!.text.toUpperCase(), "Cost")).toEqual({ ok: false, error: "That question is already on the list." });
-    expect(addQuestion(config, "x".repeat(301), "Cost").ok).toBe(false);
-    const full = { ...config, questions: Array.from({ length: MAX_QUESTIONS }, (_, i) => ({ id: questionId(`q${i}`), text: `q${i}`, topic: "Other" })) };
-    expect(addQuestion(full, "One more?", "Other").ok).toBe(false);
+  it("leaves a current check as it is", () => {
+    const { result } = check("c", "2026-12-14T09:00:00Z", yes(), no());
+    expect(readStoredResult(result)).toBe(result);
   });
 });
 
-describe("removeQuestion", () => {
-  it("removes the question with that id", () => {
-    const target = DEFAULT_AI_VISIBILITY_CONFIG.questions[3]!;
-    const edit = removeQuestion(DEFAULT_AI_VISIBILITY_CONFIG, target.id);
+describe("setQuestion", () => {
+  const config = DEFAULT_AI_VISIBILITY_CONFIG;
+
+  it("replaces the tool's question with the cleaned text and leaves the others", () => {
+    const edit = setQuestion(config, "claude", "  “Best SEO agency   for fintech startups”  ");
     expect(edit.ok).toBe(true);
     if (!edit.ok) return;
-    expect(edit.config.questions.some((question) => question.id === target.id)).toBe(false);
-    expect(edit.config.questions).toHaveLength(DEFAULT_AI_VISIBILITY_CONFIG.questions.length - 1);
+    const text = "Best SEO agency for fintech startups";
+    expect(edit.question).toEqual({ id: questionId(text), text, tool: "claude" });
+    expect(edit.config.questions).toEqual(config.questions.map((q) => (q.tool === "claude" ? edit.question : q)));
   });
 
-  it("refuses an unknown id and the last question", () => {
-    expect(removeQuestion(DEFAULT_AI_VISIBILITY_CONFIG, "nope").ok).toBe(false);
-    const one = { ...DEFAULT_AI_VISIBILITY_CONFIG, questions: DEFAULT_AI_VISIBILITY_CONFIG.questions.slice(0, 1) };
-    expect(removeQuestion(one, one.questions[0]!.id).ok).toBe(false);
+  it("fills a tool that had no question, in tool order", () => {
+    const without = { ...config, questions: config.questions.filter((q) => q.tool !== "perplexity") };
+    const edit = setQuestion(without, "perplexity", "Who is best?");
+    expect(edit.ok && edit.config.questions.map((q) => q.tool)).toEqual(AI_TOOL_IDS);
+  });
+
+  it("refuses an unknown tool, and an empty, unchanged or too long question", () => {
+    expect(setQuestion(config, "bing", "Who is best?").ok).toBe(false);
+    expect(setQuestion(config, "chatgpt", "   ")).toEqual({ ok: false, error: "Type a question first." });
+    expect(setQuestion(config, "chatgpt", config.questions[0]!.text.toUpperCase())).toEqual({ ok: false, error: "ChatGPT is already asked that question." });
+    expect(setQuestion(config, "chatgpt", "x".repeat(301)).ok).toBe(false);
   });
 });

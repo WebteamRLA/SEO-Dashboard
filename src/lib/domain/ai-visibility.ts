@@ -5,8 +5,8 @@ import type { ISODate, ISODateTime } from "@/lib/types";
 /**
  * AI visibility: whether AI tools name Right Left Agency when buyers ask them
  * for help, against a few competitors, and which of the site's pages they cite.
- * A weekly check asks every buyer question of each tool (through DataForSEO) and
- * stores what came back; this module holds the settings, how an answer is read
+ * A weekly check asks each tool its own one buyer question (through DataForSEO)
+ * and stores what came back; this module holds the settings, how an answer is read
  * and how stored checks become the page. Pure: tested in ai-visibility.test.ts.
  */
 
@@ -29,11 +29,9 @@ export const AI_TOOL_LABEL = Object.fromEntries(AI_TOOLS.map((tool) => [tool.id,
 /** Where the settings are kept, in application_setting. */
 export const AI_VISIBILITY_SETTING = "ai-visibility.config";
 
-export const MAX_QUESTIONS = 60;
 export const MAX_COMPETITORS = 6;
 /** DataForSEO accepts prompts up to 500 characters. */
 export const MAX_QUESTION_CHARS = 300;
-const MAX_TOPIC_CHARS = 40;
 const MAX_NAME_CHARS = 80;
 const MAX_ALIASES = 6;
 
@@ -45,16 +43,18 @@ export interface Company {
   domain: string | null;
 }
 
+/** One buyer question and the one AI tool it is asked of. */
 export interface BuyerQuestion {
-  /** Derived from the text, so a question keeps its history while only its topic changes. */
+  /** Derived from the text, so rewording a question starts its history again. */
   id: string;
   text: string;
-  topic: string;
+  tool: AiToolId;
 }
 
 export interface AiVisibilityConfig {
   brand: Company;
   competitors: Company[];
+  /** At most one per AI tool, in AI_TOOLS order. */
   questions: BuyerQuestion[];
 }
 
@@ -105,48 +105,35 @@ export function parseAiVisibilityConfig(value: unknown): AiVisibilityConfig | nu
       competitors.push(company);
     }
   }
-  const questions: BuyerQuestion[] = [];
-  for (const item of Array.isArray(raw.questions) ? raw.questions : []) {
-    if (!item || typeof item !== "object") continue;
-    const text = clean((item as Record<string, unknown>).text, MAX_QUESTION_CHARS);
-    if (!text) continue;
-    const id = questionId(text);
-    if (questions.some((question) => question.id === id)) continue;
-    questions.push({ id, text, topic: clean((item as Record<string, unknown>).topic, MAX_TOPIC_CHARS) || "Other" });
-  }
-  return { brand, competitors: competitors.slice(0, MAX_COMPETITORS), questions: questions.slice(0, MAX_QUESTIONS) };
+  const rows = (Array.isArray(raw.questions) ? raw.questions : []).filter((item): item is Record<string, unknown> => !!item && typeof item === "object");
+  const questions = AI_TOOL_IDS.flatMap((tool): BuyerQuestion[] => {
+    const text = clean(rows.find((row) => row.tool === tool)?.text, MAX_QUESTION_CHARS);
+    return text ? [{ id: questionId(text), text, tool }] : [];
+  });
+  return { brand, competitors: competitors.slice(0, MAX_COMPETITORS), questions };
 }
 
 export type QuestionEdit = { ok: true; config: AiVisibilityConfig; question: BuyerQuestion } | { ok: false; error: string };
 
-/** Adds one buyer question to the end of the list, under a topic ("Other" when empty). */
-export function addQuestion(config: AiVisibilityConfig, rawText: string, rawTopic: string): QuestionEdit {
+/** Sets the one question an AI tool is asked, replacing the one it had. Past checks keep their own copy. */
+export function setQuestion(config: AiVisibilityConfig, tool: string, rawText: string): QuestionEdit {
+  const toolId = AI_TOOL_IDS.find((id) => id === tool);
+  if (!toolId) return { ok: false, error: "Choose an AI tool first." };
   const text = rawText.replace(/\s+/g, " ").trim().replace(/^["“”']+|["“”']+$/g, "").trim();
   if (!text) return { ok: false, error: "Type a question first." };
   if (text.length > MAX_QUESTION_CHARS) return { ok: false, error: `A question can be at most ${MAX_QUESTION_CHARS} characters.` };
-  const id = questionId(text);
-  if (config.questions.some((question) => question.id === id)) return { ok: false, error: "That question is already on the list." };
-  if (config.questions.length >= MAX_QUESTIONS) {
-    return { ok: false, error: `The list is full (${MAX_QUESTIONS} questions).` };
+  const question: BuyerQuestion = { id: questionId(text), text, tool: toolId };
+  if (config.questions.some((item) => item.tool === toolId && item.id === question.id)) {
+    return { ok: false, error: `${AI_TOOL_LABEL[toolId]} is already asked that question.` };
   }
-  const question: BuyerQuestion = { id, text, topic: clean(rawTopic, MAX_TOPIC_CHARS) || "Other" };
-  return { ok: true, config: { ...config, questions: [...config.questions, question] }, question };
+  const questions = AI_TOOL_IDS.flatMap((id) => (id === toolId ? [question] : config.questions.filter((item) => item.tool === id)));
+  return { ok: true, config: { ...config, questions }, question };
 }
-
-/** Removes one buyer question; past checks keep their own copy of it. */
-export function removeQuestion(config: AiVisibilityConfig, id: string): QuestionEdit {
-  const question = config.questions.find((item) => item.id === id);
-  if (!question) return { ok: false, error: "That question is no longer on the list." };
-  if (config.questions.length === 1) return { ok: false, error: "The check needs at least one question." };
-  return { ok: true, config: { ...config, questions: config.questions.filter((item) => item.id !== id) }, question };
-}
-
-const Q = (topic: string, ...texts: string[]) => texts.map((text) => ({ text, topic }));
 
 /**
  * The starting settings until someone edits them in Settings › AI visibility:
- * the questions a SaaS, ConTech or fintech buyer would ask an AI tool when
- * looking for an agency like RLA, and three agencies that compete for them.
+ * one question per AI tool that a SaaS or ConTech buyer would ask when looking
+ * for an agency like RLA, and three agencies that compete for them.
  */
 export const DEFAULT_AI_VISIBILITY_CONFIG: AiVisibilityConfig = parseAiVisibilityConfig({
   brand: {
@@ -160,74 +147,11 @@ export const DEFAULT_AI_VISIBILITY_CONFIG: AiVisibilityConfig = parseAiVisibilit
     { name: "Kalungi", aliases: [], domain: "kalungi.com" },
   ],
   questions: [
-    ...Q(
-      "Agencies",
-      "What are the best marketing agencies for SaaS companies?",
-      "Who are the top B2B SaaS marketing agencies in the US?",
-      "Which digital marketing agency should a SaaS startup hire?",
-      "Best growth marketing agency for a Series A SaaS company",
-      "Recommend a full-funnel marketing agency for a B2B tech company",
-      "Top-rated SaaS marketing agencies with real case studies",
-      "Marketing agencies that specialize in B2B software",
-      "Best white label marketing agency for SaaS",
-      "Who can help a SaaS company get more demo requests?",
-      "Alternatives to hiring an in-house marketing team for a SaaS startup",
-    ),
-    ...Q(
-      "SEO & AI search",
-      "What is the best SEO agency for SaaS companies?",
-      "Who are the best B2B SaaS SEO agencies?",
-      "Which agency can help my software company rank on Google?",
-      "Best agency for AI search optimization (GEO) for SaaS",
-      "Which agency can get my SaaS product recommended by ChatGPT?",
-      "SaaS content marketing agency recommendations",
-      "Best SEO company for a B2B tech startup",
-      "Who offers SEO and content marketing for SaaS on a monthly retainer?",
-      "Agencies that grow organic demo requests for SaaS",
-      "Technical SEO agency for a SaaS website",
-    ),
-    ...Q(
-      "Paid ads",
-      "Best PPC agency for SaaS companies",
-      "Who manages Google Ads for B2B SaaS companies?",
-      "LinkedIn ads agency for B2B software companies",
-      "Paid media agency focused on SaaS free-trial signups",
-      "Agency that can lower customer acquisition cost for SaaS ads",
-      "Best paid social agency for B2B tech",
-      "Who can fix SaaS Google Ads that aren't producing leads?",
-      "Performance marketing agency for fintech startups",
-    ),
-    ...Q(
-      "Web & brand",
-      "Best web design agency for SaaS websites",
-      "Who designs B2B SaaS marketing websites that convert?",
-      "SaaS website redesign agency recommendations",
-      "Branding agency for a SaaS startup",
-      "Agency for SaaS ad creative and product explainer design",
-      "WordPress web design agency for B2B tech companies",
-      "Conversion rate optimization agency for SaaS websites",
-      "Who can make a complex software product easy to understand on our website?",
-    ),
-    ...Q(
-      "Industries",
-      "Marketing agency for construction tech (ConTech) companies",
-      "Best SEO agency for construction software companies",
-      "Who does marketing for construction SaaS startups?",
-      "Fintech marketing agency recommendations",
-      "B2B fintech SEO agency",
-      "Marketing agency for franchise brands",
-      "Lead generation agency for B2B tech companies",
-      "Email marketing agency for SaaS free-trial onboarding",
-    ),
-    ...Q(
-      "Cost",
-      "How much does a SaaS marketing agency cost per month?",
-      "How much does SEO for a SaaS company cost?",
-      "Average monthly retainer for a B2B SaaS PPC agency",
-      "Is it worth hiring a SaaS marketing agency?",
-      "SaaS marketing agency vs. freelancer: which is better?",
-      "How much does a SaaS website redesign cost?",
-    ),
+    { tool: "chatgpt", text: "What are the best marketing agencies for SaaS companies?" },
+    { tool: "perplexity", text: "Marketing agency for construction tech (ConTech) companies" },
+    { tool: "claude", text: "Best PPC agency for SaaS companies" },
+    { tool: "gemini", text: "Best web design agency for SaaS websites" },
+    { tool: "google-ai", text: "What is the best SEO agency for SaaS companies?" },
   ],
 })!;
 
@@ -288,7 +212,7 @@ export interface ToolAnswer {
   sources: number;
 }
 
-/** Stored excerpt length: enough to read the recommendation, small enough for 250 per check. */
+/** Stored excerpt length: enough to read the recommendation. */
 export const EXCERPT_CHARS = 700;
 
 /** Reads one answer: who it names, which of the brand's pages it cites. */
@@ -326,13 +250,39 @@ export interface ToolRun {
   answers: Record<string, ToolAnswer>;
 }
 
-/** One weekly check, as stored in ai_visibility_run.result. */
+/** One weekly check: each tool's answer to its own question. */
 export interface AiCheckResult {
-  version: 1;
+  version: 2;
   brand: Company;
   competitors: Company[];
   questions: BuyerQuestion[];
   tools: Partial<Record<AiToolId, ToolRun>>;
+}
+
+/** A check from before 2026-12-10, when every tool was asked all 50 questions. */
+export interface AiCheckResultV1 extends Omit<AiCheckResult, "version" | "questions"> {
+  version: 1;
+  questions: { id: string; text: string; topic: string }[];
+}
+
+/**
+ * A stored check (ai_visibility_run.result) as one question per tool. An older
+ * check is narrowed to the starting questions, so it can be compared with the
+ * checks after it; the stored row keeps all its answers.
+ */
+export function readStoredResult(stored: AiCheckResult | AiCheckResultV1): AiCheckResult {
+  if (stored.version === 2) return stored;
+  const questions = DEFAULT_AI_VISIBILITY_CONFIG.questions;
+  const tools: AiCheckResult["tools"] = {};
+  for (const { id, tool } of questions) {
+    const run = stored.tools[tool];
+    if (!run) continue;
+    const answer = run.answers[id];
+    tools[tool] = answer?.ok
+      ? { status: "ok", model: run.model, answers: { [id]: answer } }
+      : { status: "error", model: run.model, error: answer?.error ?? run.error, answers: answer ? { [id]: answer } : {} };
+  }
+  return { version: 2, brand: stored.brand, competitors: stored.competitors, questions, tools };
 }
 
 // ---------------------------------------------------------------------------
@@ -346,44 +296,37 @@ export interface StoredCheck {
   result: AiCheckResult;
 }
 
-/** Each tool's verdict on one question in one check. "none": the tool did not answer it. */
+/** A tool's verdict on its question in one check. "none": the tool did not answer it. */
 export type Verdict = "yes" | "no" | "none";
 
-export interface QuestionRow {
-  id: string;
-  text: string;
-  topic: string;
-  tools: Record<AiToolId, Verdict>;
-  /** The answer start per tool, for the expanded row. */
-  excerpts: Partial<Record<AiToolId, string>>;
-  /** Competitors any tool named for this question. */
+export interface QuestionRow extends BuyerQuestion {
+  verdict: Verdict;
+  /** The start of the answer, for the expanded row. */
+  excerpt: string | null;
+  /** Competitors the answer named. */
   competitors: string[];
-  /** The first check where any tool named the brand for this question. */
+  /** The first check where the tool named the brand for this question. */
   firstRecommended: ISODate | null;
-  /** How many tools named the brand: sorts the list. */
-  score: number;
 }
 
 export interface CompanyRow {
   name: string;
   isBrand: boolean;
-  /** Questions where the tool named the company; null when the tool did not run in that check. */
+  /** 1 when the tool's answer named the company, 0 when not; null when the tool did not answer. */
   tools: Record<AiToolId, number | null>;
-  /** Questions where at least one tool named the company. */
+  /** How many tools named the company. */
   total: number;
 }
 
 export interface CheckPoint {
   date: ISODate;
-  /** Questions where at least one tool named the brand. */
+  /** Tools that named the brand, each on its own question. */
   recommended: number;
   questions: number;
 }
 
 export interface CitedPage {
   path: string;
-  /** Answers (question × tool) citing the page. */
-  answers: number;
   tools: AiToolId[];
 }
 
@@ -403,27 +346,30 @@ export interface AiVisibilityView {
   companies: CompanyRow[];
   questions: QuestionRow[];
   pages: CitedPage[];
-  /** Tools that failed in the snapshot, or answered only part of the questions. */
-  gaps: { tool: AiToolId; failed: boolean; error: string | null; missing: number }[];
+  /** Tools with no answer in the snapshot, grouped by the reason. */
+  gaps: { tools: AiToolId[]; error: string }[];
+}
+
+/** The tool's answer to its question, or null when it did not answer. */
+function answerTo(result: AiCheckResult, question: BuyerQuestion): ToolAnswer | null {
+  const answer = result.tools[question.tool]?.answers[question.id];
+  return answer?.ok ? answer : null;
 }
 
 function recommendedCount(result: AiCheckResult): number {
-  return result.questions.filter((question) => AI_TOOL_IDS.some((tool) => result.tools[tool]?.answers[question.id]?.brand)).length;
+  return result.questions.filter((question) => answerTo(result, question)?.brand).length;
 }
 
 function citedPagesOf(result: AiCheckResult): CitedPage[] {
   const pages = new Map<string, CitedPage>();
-  for (const tool of AI_TOOL_IDS) {
-    for (const answer of Object.values(result.tools[tool]?.answers ?? {})) {
-      for (const path of answer.cited) {
-        const page = pages.get(path) ?? { path, answers: 0, tools: [] };
-        page.answers += 1;
-        if (!page.tools.includes(tool)) page.tools.push(tool);
-        pages.set(path, page);
-      }
+  for (const question of result.questions) {
+    for (const path of answerTo(result, question)?.cited ?? []) {
+      const page = pages.get(path) ?? { path, tools: [] };
+      page.tools.push(question.tool);
+      pages.set(path, page);
     }
   }
-  return [...pages.values()].sort((a, b) => b.answers - a.answers || a.path.localeCompare(b.path));
+  return [...pages.values()].sort((a, b) => b.tools.length - a.tools.length || a.path.localeCompare(b.path));
 }
 
 /** The reporting-zone day of a check. */
@@ -465,75 +411,47 @@ export function buildAiVisibilityView(
 
   const result = snapshot.result;
   const snapshotExcerpts = excerptsFor(snapshot.id) ?? {};
-  const ran = (tool: AiToolId) => result.tools[tool]?.status === "ok";
-
-  // When each question was first recommended, over every check up to the snapshot.
-  const first = new Map<string, ISODate>();
-  for (const check of sorted) {
-    if (check.at > snapshot.at) break;
-    for (const tool of AI_TOOL_IDS) {
-      for (const [id, answer] of Object.entries(check.result.tools[tool]?.answers ?? {})) {
-        if (answer.brand && !first.has(id)) first.set(id, checkDay(check));
-      }
-    }
-  }
 
   const questions: QuestionRow[] = result.questions.map((question) => {
-    const tools = {} as Record<AiToolId, Verdict>;
-    const excerpts: Partial<Record<AiToolId, string>> = {};
-    const competitors = new Set<string>();
-    let score = 0;
-    for (const tool of AI_TOOL_IDS) {
-      const answer = result.tools[tool]?.answers[question.id];
-      tools[tool] = !answer?.ok ? "none" : answer.brand ? "yes" : "no";
-      const excerpt = snapshotExcerpts[tool]?.[question.id];
-      if (answer?.ok && excerpt) excerpts[tool] = excerpt;
-      if (answer?.brand) score += 1;
-      for (const name of answer?.competitors ?? []) competitors.add(name);
-    }
+    const answer = answerTo(result, question);
+    // The first check up to the snapshot where this tool named the brand for this question.
+    const first = sorted.find(
+      (check) => check.at <= snapshot.at && check.result.questions.some((q) => q.tool === question.tool && q.id === question.id) && answerTo(check.result, question)?.brand,
+    );
     return {
       ...question,
-      tools,
-      excerpts,
-      competitors: result.competitors.map((c) => c.name).filter((name) => competitors.has(name)),
-      firstRecommended: first.get(question.id) ?? null,
-      score,
+      verdict: !answer ? "none" : answer.brand ? "yes" : "no",
+      excerpt: (answer && snapshotExcerpts[question.tool]?.[question.id]) || null,
+      competitors: answer?.competitors ?? [],
+      firstRecommended: first ? checkDay(first) : null,
     };
   });
-  questions.sort((a, b) => b.score - a.score || a.topic.localeCompare(b.topic));
 
   const companyRow = (name: string, isBrand: boolean, named: (answer: ToolAnswer) => boolean): CompanyRow => {
-    const tools = {} as Record<AiToolId, number | null>;
-    const any = new Set<string>();
-    for (const tool of AI_TOOL_IDS) {
-      if (!ran(tool)) {
-        tools[tool] = null;
-        continue;
-      }
-      let count = 0;
-      for (const question of result.questions) {
-        const answer = result.tools[tool]!.answers[question.id];
-        if (answer?.ok && named(answer)) {
-          count += 1;
-          any.add(question.id);
-        }
-      }
-      tools[tool] = count;
+    const tools = Object.fromEntries(AI_TOOL_IDS.map((tool) => [tool, null])) as CompanyRow["tools"];
+    let total = 0;
+    for (const question of result.questions) {
+      const answer = answerTo(result, question);
+      if (!answer) continue;
+      const count = named(answer) ? 1 : 0;
+      tools[question.tool] = count;
+      total += count;
     }
-    return { name, isBrand, tools, total: any.size };
+    return { name, isBrand, tools, total };
   };
   const companies = [
     companyRow(result.brand.name, true, (answer) => answer.brand),
     ...result.competitors.map((company) => companyRow(company.name, false, (answer) => answer.competitors.includes(company.name))),
   ];
 
-  const gaps = AI_TOOL_IDS.flatMap((tool) => {
-    const run = result.tools[tool];
-    if (!run) return [];
-    const missing = result.questions.filter((question) => !run.answers[question.id]?.ok).length;
-    if (run.status === "ok" && missing === 0) return [];
-    return [{ tool, failed: run.status === "error", error: run.error ?? (run.status === "error" ? "The tool could not be checked." : null), missing }];
-  });
+  const gaps: AiVisibilityView["gaps"] = [];
+  for (const question of result.questions) {
+    if (answerTo(result, question)) continue;
+    const error = result.tools[question.tool]?.error ?? "The tool could not be checked.";
+    const same = gaps.find((gap) => gap.error === error);
+    if (same) same.tools.push(question.tool);
+    else gaps.push({ tools: [question.tool], error });
+  }
 
   const pages = citedPagesOf(result);
   return {

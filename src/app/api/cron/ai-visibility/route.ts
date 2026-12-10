@@ -2,8 +2,8 @@ import { runAiVisibilityCheck } from "@/server/ai-visibility/jobs";
 import { rejectCron } from "@/server/cron/auth";
 
 /**
- * The weekly AI visibility check (vercel.json crons): every buyer question,
- * asked of each AI tool through DataForSEO. Vercel sends
+ * The weekly AI visibility check (vercel.json crons): one buyer question
+ * for each AI tool, asked through DataForSEO. Vercel sends
  * `Authorization: Bearer $CRON_SECRET`; without that secret set, nothing runs.
  */
 export const maxDuration = 300;

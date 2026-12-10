@@ -7,7 +7,7 @@ import { Panel } from "@/components/data/panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MAX_COMPETITORS, MAX_QUESTION_CHARS, MAX_QUESTIONS, type AiVisibilityConfig } from "@/lib/domain/ai-visibility";
+import { AI_TOOLS, MAX_COMPETITORS, MAX_QUESTION_CHARS, type AiToolId, type AiVisibilityConfig } from "@/lib/domain/ai-visibility";
 import { saveAiVisibilitySettings } from "@/server/ai-visibility/actions";
 
 interface CompanyDraft {
@@ -17,9 +17,8 @@ interface CompanyDraft {
   domain: string;
 }
 interface QuestionDraft {
-  key: string;
+  tool: AiToolId;
   text: string;
-  topic: string;
 }
 
 /** Keys come from the row's place in the saved settings, so the server and the browser render the same ids. */
@@ -80,7 +79,7 @@ function CompanyFields({
 
 /**
  * Settings › AI visibility: the company the check looks for, the competitors
- * it compares with, and the buyer questions it asks each week. Past checks keep
+ * it compares with, and the buyer question each AI tool is asked each week. Past checks keep
  * the questions they asked; a reworded question starts a fresh history.
  */
 export function AiVisibilitySettings({ initial, custom, canEdit }: { initial: AiVisibilityConfig; custom: boolean; canEdit: boolean }) {
@@ -88,7 +87,7 @@ export function AiVisibilitySettings({ initial, custom, canEdit }: { initial: Ai
     () => ({
       brand: toCompany(initial.brand, "brand"),
       competitors: initial.competitors.map((company, i) => toCompany(company, `c${i}`)),
-      questions: initial.questions.map((question, i) => ({ key: `q${i}`, text: question.text, topic: question.topic })),
+      questions: AI_TOOLS.map(({ id }) => ({ tool: id, text: initial.questions.find((question) => question.tool === id)?.text ?? "" })),
     }),
     [initial],
   );
@@ -101,7 +100,6 @@ export function AiVisibilitySettings({ initial, custom, canEdit }: { initial: Ai
   const newKey = () => `n${added.current++}`;
   const [saving, startSaving] = useTransition();
   const disabled = !canEdit || saving;
-  const topics = [...new Set(questions.map((question) => question.topic.trim()).filter(Boolean))];
 
   const touch = <T,>(set: (value: T) => void) => (value: T) => {
     set(value);
@@ -113,7 +111,7 @@ export function AiVisibilitySettings({ initial, custom, canEdit }: { initial: Ai
       const result = await saveAiVisibilitySettings({
         brand: fromCompany(brand),
         competitors: competitors.map(fromCompany),
-        questions: questions.map((question) => ({ text: question.text, topic: question.topic })),
+        questions,
       });
       if (!result.ok) {
         toast.error(result.error);
@@ -197,58 +195,23 @@ export function AiVisibilitySettings({ initial, custom, canEdit }: { initial: Ai
 
       <Panel
         flush
-        title={`Buyer questions (${questions.length})`}
-        description="What a buyer would type into an AI tool when looking for an agency like yours. Each is asked of all five tools every Monday. Rewording a question starts its history again."
-        actions={
-          canEdit ? (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={disabled || questions.length >= MAX_QUESTIONS}
-              onClick={() => touch(setQuestions)([...questions, { key: newKey(), text: "", topic: topics[0] ?? "Agencies" }])}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Add question
-            </Button>
-          ) : null
-        }
+        title="Buyer questions"
+        description="What a buyer would type into an AI tool when looking for an agency like yours. Each tool is asked its one question every Monday; leave a tool empty to skip it. Rewording a question starts its history again."
       >
-        <datalist id="ai-question-topics">
-          {topics.map((topic) => (
-            <option key={topic} value={topic} />
-          ))}
-        </datalist>
         <ol className="flex flex-col">
           {questions.map((question, index) => (
-            <li key={question.key} className="flex items-center gap-2 border-t border-line-soft px-5 py-2 first:border-t-0">
-              <span className="w-6 shrink-0 text-right text-xs text-ink-quiet tabular-nums">{index + 1}</span>
+            <li key={question.tool} className="flex items-center gap-3 border-t border-line-soft px-5 py-2 first:border-t-0">
+              <Label htmlFor={`question-${question.tool}`} className="w-24 shrink-0">
+                {AI_TOOLS[index]!.label}
+              </Label>
               <Input
-                aria-label={`Question ${index + 1}`}
+                id={`question-${question.tool}`}
                 value={question.text}
                 maxLength={MAX_QUESTION_CHARS}
                 disabled={disabled}
                 className="flex-1"
                 onChange={(e) => touch(setQuestions)(questions.map((item, i) => (i === index ? { ...item, text: e.target.value } : item)))}
               />
-              <Input
-                aria-label={`Topic of question ${index + 1}`}
-                list="ai-question-topics"
-                value={question.topic}
-                disabled={disabled}
-                className="w-32 shrink-0 sm:w-40"
-                onChange={(e) => touch(setQuestions)(questions.map((item, i) => (i === index ? { ...item, topic: e.target.value } : item)))}
-              />
-              {canEdit ? (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={`Remove question ${index + 1}`}
-                  disabled={disabled}
-                  onClick={() => touch(setQuestions)(questions.filter((_, i) => i !== index))}
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </Button>
-              ) : null}
             </li>
           ))}
         </ol>

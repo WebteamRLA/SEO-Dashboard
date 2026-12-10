@@ -67,7 +67,7 @@ export function RunCheckButton({
   return (
     <div className="flex items-center gap-2.5">
       <span className="hidden text-xs text-ink-quiet sm:inline" aria-live="polite">
-        {message ?? (busy ? "Asking the AI tools, this takes a few minutes…" : null)}
+        {message ?? (busy ? "Asking the AI tools, this takes up to two minutes…" : null)}
       </span>
       <Button variant="outline" size="sm" onClick={start} disabled={busy || disabled}>
         <RefreshCw className={busy ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { addQuestion, AI_VISIBILITY_SETTING, parseAiVisibilityConfig, removeQuestion, type AiVisibilityConfig, type QuestionEdit } from "@/lib/domain/ai-visibility";
+import { AI_VISIBILITY_SETTING, parseAiVisibilityConfig, setQuestion, type AiVisibilityConfig } from "@/lib/domain/ai-visibility";
 import { getSessionUser, requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
@@ -11,8 +11,8 @@ import { runAiVisibilityCheck } from "./jobs";
 
 /**
  * Starts the AI visibility check now instead of waiting for Monday. Admins
- * only: every check is billed (through treg, or by DataForSEO directly). It runs after the response (a few
- * minutes), so the page shows it as running and picks up the results.
+ * only: every check is billed (through treg, or by DataForSEO directly). It runs after the response (up to
+ * two minutes), so the page shows it as running and picks up the results.
  */
 export async function runAiVisibilityNow(): Promise<{ status: "started" | "error"; message?: string }> {
   const user = await getSessionUser();
@@ -61,25 +61,15 @@ async function store(config: AiVisibilityConfig): Promise<boolean> {
 
 export type QuestionActionResult = { ok: true; text: string } | { ok: false; error: string };
 
-/** Applies one change to the saved question list. Admins and managers, as in Settings. */
-async function editQuestions(change: (config: AiVisibilityConfig) => QuestionEdit): Promise<QuestionActionResult> {
+/** Changes the one question an AI tool is asked, from the AI visibility page. Admins and managers, as in Settings. Asked from the next check on. */
+export async function setAiVisibilityQuestion(tool: unknown, text: unknown): Promise<QuestionActionResult> {
   const user = await requireSessionUser();
   if (user.role !== "admin" && user.role !== "manager") {
     return { ok: false, error: "Only admins and managers can change the buyer questions." };
   }
   const { config } = await getAiVisibilityConfig();
-  const edit = change(config);
+  const edit = setQuestion(config, typeof tool === "string" ? tool : "", typeof text === "string" ? text : "");
   if (!edit.ok) return edit;
   if (!(await store(edit.config))) return { ok: false, error: "The question could not be saved. Try again." };
   return { ok: true, text: edit.question.text };
-}
-
-/** Adds a buyer question from the AI visibility page. It is asked from the next check on. */
-export async function addAiVisibilityQuestion(text: unknown, topic: unknown): Promise<QuestionActionResult> {
-  return editQuestions((config) => addQuestion(config, typeof text === "string" ? text : "", typeof topic === "string" ? topic : ""));
-}
-
-/** Removes a buyer question, e.g. one added by mistake before any check asked it. */
-export async function removeAiVisibilityQuestion(id: unknown): Promise<QuestionActionResult> {
-  return editQuestions((config) => removeQuestion(config, typeof id === "string" ? id : ""));
 }

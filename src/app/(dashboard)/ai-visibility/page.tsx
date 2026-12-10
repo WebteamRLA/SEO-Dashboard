@@ -10,7 +10,7 @@ import { describePeriod, formatRange } from "@/lib/date-range";
 
 export const metadata: Metadata = { title: "AI visibility" };
 
-/** "Run check now" asks every question of five AI tools after responding; it takes a few minutes. */
+/** "Run check now" asks five AI tools one question each after responding; it takes up to two minutes. */
 export const maxDuration = 300;
 
 export default async function AiVisibilityPage({

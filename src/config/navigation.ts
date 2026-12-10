@@ -161,7 +161,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Search Console Agent", href: "/ai-agents/search-console", phase: "P3" },
       { label: "Content Agent", href: "/ai-agents/content", phase: "P3" },
       { label: "Form Test Agent", href: "/ai-agents/form-test", phase: "P3" },
-      { label: "Lead Filter Agent", href: "/ai-agents/lead-filter", phase: "P2" },
+      { label: "Lead Filter Agent", href: "/ai-agents/lead-filter", phase: "P3" },
       { label: "Report Agent", href: "/ai-agents/report", phase: "P3" },
     ],
   },
@@ -183,7 +183,7 @@ export const NAVIGATION: NavGroup[] = [
       { label: "Integrations", href: "/settings/integrations" },
       { label: "Notifications", href: "/settings/notifications" },
       { label: "Conversion", href: "/settings/conversion" },
-      // AI visibility settings (/settings/ai-visibility) are hidden from the tabs for now; questions are added on the AI visibility page.
+      // AI visibility settings (/settings/ai-visibility) are hidden from the tabs for now; questions are changed on the AI visibility page.
       { label: "Delivery Roadmap", tabLabel: "Delivery roadmap", href: "/settings/delivery-roadmap" },
     ],
   },
