@@ -11,7 +11,7 @@ export const aiAgents: AiAgent[] = [
     purpose: "Reviews incoming leads and separates genuine enquiries from spam, backlink offers, and junk.",
     expectedOutcome: "Courtney only spends time on genuine customer enquiries.",
     capabilities: ["Analyze new submissions", "Detect spam and backlink offers", "Move spam to the Spam stage", "Apply the Filtered by AI tag"],
-    phase: "P2",
+    phase: "P3",
     status: "planned",
   },
   {
@@ -61,7 +61,7 @@ export const aiAgents: AiAgent[] = [
   },
 ];
 
-const plannedSteps = (phase: "P2" | "P3", preview: boolean) => [
+const plannedSteps = (phase: "P3", preview: boolean) => [
   { label: `${phase} page preview`, done: preview },
   { label: "Scope confirmed", done: false },
   { label: "Build and integration", done: false },
@@ -81,15 +81,17 @@ export const deliveryModules: DeliveryModule[] = [
   { id: "p1-overview", name: "Overview Dashboard", phase: "P1", plannedDate: null, status: "complete", steps: [{ label: "Frontend preview", done: true }] },
   { id: "p1-delivery", name: "Delivery Roadmap and Settings", phase: "P1", plannedDate: null, status: "complete", steps: [{ label: "Frontend preview", done: true }] },
   { id: "p1-launch", name: "Testing and deployment to the RLA subdomain", phase: "P1", plannedDate: null, status: "complete", steps: [{ label: "Security and permissions review", done: true }, { label: "Production deployment", done: true }] },
-  { id: "p2-google", name: "Google Search Console and GA4 connection", phase: "P2", plannedDate: null, status: "in-progress", steps: [{ label: "Access confirmed", done: true }, { label: "Metrics fetched", done: true }, { label: "Displayed in Overview", done: false }] },
-  { id: "p2-seo", name: "Traffic & SEO analytics", phase: "P2", plannedDate: null, status: "in-progress", steps: [{ label: "P2 page preview", done: true }, { label: "Scope confirmed", done: false }, { label: "Build and integration", done: true }, { label: "Tested with real RLA data", done: true }] },
-  { id: "p2-revenue", name: "Revenue Overview", phase: "P3", plannedDate: null, status: "frontend-preview", steps: plannedSteps("P3", true) },
-  { id: "p2-health", name: "Site Health monitoring", phase: "P2", plannedDate: null, status: "frontend-preview", steps: plannedSteps("P2", true) },
+  { id: "p2-google", name: "Google Search Console and GA4 connection", phase: "P2", plannedDate: null, status: "complete", steps: [{ label: "Access confirmed", done: true }, { label: "Metrics fetched", done: true }, { label: "Displayed in Overview", done: true }] },
+  { id: "p2-seo", name: "Traffic & SEO analytics", phase: "P2", plannedDate: null, status: "complete", steps: [{ label: "P2 page preview", done: true }, { label: "Scope confirmed", done: true }, { label: "Build and integration", done: true }, { label: "Tested with real RLA data", done: true }] },
+  { id: "p2-revenue", name: "Revenue Overview production connection", phase: "P3", plannedDate: null, status: "in-progress", steps: [{ label: "Revenue page built", done: true }, { label: "Tested with the QuickBooks test account", done: true }, { label: "QuickBooks production keys added to the live site", done: false }, { label: "Real RLA QuickBooks company connected", done: false }, { label: "Tested with real RLA data", done: false }] },
+  { id: "p2-health", name: "Site Health monitoring", phase: "P2", plannedDate: null, status: "complete", steps: [{ label: "P2 page preview", done: true }, { label: "Scope confirmed", done: true }, { label: "Build and integration", done: true }, { label: "Tested with real RLA data", done: true }] },
   { id: "p2-reports", name: "Monthly Reports", phase: "P2", plannedDate: null, status: "in-progress", steps: [{ label: "P2 page preview", done: true }, { label: "Report from live data (search, traffic, enquiries, leads, work, strategy)", done: true }, { label: "Notes, finalise and print", done: true }, { label: "Revenue and site health sections", done: false }, { label: "Email delivery and report-ready alert", done: false }] },
-  { id: "p2-spam", name: "AI spam filter", phase: "P2", plannedDate: null, status: "not-started", steps: [{ label: "Classification", done: false }, { label: "Spam stage automation", done: false }, { label: "Filtered by tags", done: false }] },
-  { id: "p2-crm", name: "Two-way pipeline sync and lead gap check", phase: "P2", plannedDate: null, status: "not-started", steps: [{ label: "Pipedrive or Teamwork confirmed", done: false }, { label: "Two-way sync", done: false }, { label: "Lead gap alert", done: false }] },
-  { id: "p3-behavior", name: "Behavior Analytics", phase: "P3", plannedDate: null, status: "in-progress", steps: [{ label: "P3 page preview", done: true }, { label: "Scope confirmed", done: false }, { label: "Build and integration", done: true }, { label: "Tested with real RLA data", done: true }] },
-  { id: "p3-social", name: "Social Analytics", phase: "P3", plannedDate: null, status: "in-progress", steps: [{ label: "P3 page preview", done: true }, { label: "Website visits from social (GA4)", done: true }, { label: "Facebook Page connected", done: false }, { label: "LinkedIn page connected", done: false }] },
+  { id: "p2-spam", name: "AI spam filter", phase: "P3", plannedDate: null, status: "not-started", steps: [{ label: "Classification", done: false }, { label: "Spam stage automation", done: false }, { label: "Filtered by tags", done: false }] },
+  { id: "p2-crm", name: "Two-way pipeline sync and lead gap check", phase: "P2", plannedDate: null, status: "complete", steps: [{ label: "Pipedrive or Teamwork confirmed", done: true }, { label: "Two-way sync", done: true }, { label: "Lead gap alert", done: true }] },
+  { id: "p2-ai-visibility", name: "AI Visibility", phase: "P2", plannedDate: null, status: "in-progress", steps: [{ label: "Page and visits from AI tools", done: true }, { label: "Weekly check, one buyer question per AI tool", done: true }, { label: "First full check with all five answers", done: false }] },
+  { id: "p2-seo-roadmap", name: "SEO Roadmap", phase: "P2", plannedDate: null, status: "complete", steps: [{ label: "Goals, strategies and initiatives read live from Teamwork", done: true }, { label: "List with grouping and columns", done: true }, { label: "Tested with real RLA data", done: true }] },
+  { id: "p2-custom-forms", name: "Two custom RLA forms connected to the SEO dashboard", phase: "P2", plannedDate: null, status: "not-started", steps: [{ label: "Forms confirmed", done: false }, { label: "Entries sent to Form Submissions", done: false }, { label: "Tested with real RLA data", done: false }] },
+  { id: "p2-conversions", name: "Organic Conversions", phase: "P2", plannedDate: null, status: "in-progress", steps: [{ label: "Page with live data", done: true }, { label: "Organic search traffic only", done: false }, { label: "Tested with real RLA data", done: false }] },
   { id: "p3-agents", name: "AI Agents", phase: "P3", plannedDate: null, status: "frontend-preview", steps: plannedSteps("P3", true) },
 ];
 

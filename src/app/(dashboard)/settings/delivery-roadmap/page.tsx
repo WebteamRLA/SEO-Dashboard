@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { DeliveryRoadmap, type PhaseSection } from "@/features/delivery/delivery-roadmap";
-import { phaseProgress } from "@/lib/domain/delivery";
+import { phaseModules, phaseProgress } from "@/lib/domain/delivery";
 import { getDeliveryModules } from "@/lib/data/operations";
 import type { Phase } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export default async function DeliveryRoadmapPage() {
     phase,
     title,
     progress: phaseProgress(modules, phase),
-    modules: modules.filter((module) => module.phase === phase),
+    modules: phaseModules(modules, phase),
   }));
 
   return (

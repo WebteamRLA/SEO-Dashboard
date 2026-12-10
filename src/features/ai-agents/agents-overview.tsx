@@ -52,7 +52,7 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
       </section>
 
       <PreviewNotice phase="P3">
-        No agent is running. Spam filtering by the Lead Filter Agent is planned for P2, and the other agents for P3.
+        No agent is running. All agents are planned for P3.
       </PreviewNotice>
 
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
