@@ -88,7 +88,7 @@ function LeadFormSwitch({ name, on }: { name: string; on: boolean }) {
         return;
       }
       toast.success(
-        next ? `New entries from ${name} will go to Leads › Backlog (within a few seconds).` : `${name} is no longer a lead form.`,
+        next ? `New entries from ${name} will go to Leads › First Contact (within a few seconds).` : `${name} is no longer a lead form.`,
       );
       router.refresh();
     });
@@ -167,7 +167,7 @@ export function AddLeadForm() {
         toast.error(result.error);
         return;
       }
-      toast.success(`New entries from ${name.trim()} will go to Leads › Backlog.`);
+      toast.success(`New entries from ${name.trim()} will go to Leads › First Contact.`);
       setName("");
       router.refresh();
     });

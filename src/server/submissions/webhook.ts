@@ -1,6 +1,6 @@
 import "server-only";
 import { after } from "next/server";
-import { DEFAULT_LEAD_COLUMN } from "@/lib/domain/lead-columns";
+import { NEW_LEAD_COLUMN_ID } from "@/lib/domain/lead-columns";
 import { AUTO_LEAD_TAGGER, isLeadForm } from "@/lib/domain/website-forms";
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
@@ -9,6 +9,8 @@ import { ensureLeadCard } from "./lead-card";
 import { readLeadForms } from "./lead-forms";
 import { redactPayload, toElementorSubmission } from "./elementor";
 import { parseFormEncoded, toSubmission, type ParsedSubmission } from "./fluent-forms";
+import { formOnPage, type FormOnPage } from "./form-labels";
+import { relabelSubmission } from "./relabel";
 import { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -26,8 +28,9 @@ import { Prisma } from "@/generated/prisma/client";
  * Fluent Forms does not send the form's title in the body.
  *
  * A new, non-spam entry from a lead form (Settings › Website forms) is stored
- * as a lead in Backlog, and its Teamwork card is made after the reply, so a
- * slow Teamwork never makes the website's webhook time out.
+ * as a lead in First Contact, and its Teamwork card is made after the reply, so
+ * a slow Teamwork never makes the website's webhook time out. Fluent Forms sends
+ * field names, so before that the questions are read from the form's page.
  */
 
 interface FormSource {
@@ -38,10 +41,18 @@ interface FormSource {
   toSubmission: (body: Record<string, unknown>, context: { formName: string | null; siteUrl: string }) => ParsedSubmission | null;
   /** The body as stored. */
   payloadOf: (body: Record<string, unknown>) => Record<string, unknown>;
+  /** Where to read the questions, for a plugin that sends only field names. */
+  formOnPage: (body: Record<string, unknown>, pageUrl: string | null, siteUrl: string) => FormOnPage | null;
 }
 
-const FLUENT_FORMS: FormSource = { key: "fluentforms", label: "Fluent Forms", toSubmission, payloadOf: (body) => body };
-const ELEMENTOR: FormSource = { key: "elementor", label: "Elementor", toSubmission: toElementorSubmission, payloadOf: redactPayload };
+const FLUENT_FORMS: FormSource = { key: "fluentforms", label: "Fluent Forms", toSubmission, payloadOf: (body) => body, formOnPage };
+const ELEMENTOR: FormSource = {
+  key: "elementor",
+  label: "Elementor",
+  toSubmission: toElementorSubmission,
+  payloadOf: redactPayload,
+  formOnPage: () => null,
+};
 
 const NO_STORE = { "cache-control": "no-store" };
 /** Form posts are small. Anything larger is not a genuine submission. */
@@ -172,11 +183,13 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
 
   let submission: ParsedSubmission | null;
   let payload: Prisma.InputJsonValue;
+  let form: FormOnPage | null;
   try {
     const formParam = new URL(request.url).searchParams.get("form")?.trim().slice(0, 200) || null;
     const siteUrl = (process.env.WEBSITE_URL?.trim() || DEFAULT_SITE_URL).replace(/\/+$/, "");
     submission = source.toSubmission(body as Record<string, unknown>, { formName: formParam, siteUrl });
     payload = JSON.parse(JSON.stringify(source.payloadOf(body as Record<string, unknown>))) as Prisma.InputJsonValue;
+    form = source.formOnPage(body as Record<string, unknown>, submission?.pageUrl ?? null, siteUrl);
   } catch {
     // Absurdly deep nesting overflows the flattener; no real form sends it.
     return reply(400, { status: "invalid-body" });
@@ -217,17 +230,22 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
         id: newId,
         entryKey,
         ...data,
-        ...(autoLead ? { isLead: true, leadTaggedAt: new Date(), leadTaggedBy: AUTO_LEAD_TAGGER, leadColumn: DEFAULT_LEAD_COLUMN.id } : {}),
+        ...(autoLead ? { isLead: true, leadTaggedAt: new Date(), leadTaggedBy: AUTO_LEAD_TAGGER, leadColumn: NEW_LEAD_COLUMN_ID } : {}),
       },
       update: data,
       select: { id: true, isLead: true, teamworkTaskId: true },
     });
     // Only the request that created the row makes the card: a copy of the same
     // webhook arriving at the same moment lands on the update branch instead.
-    if (autoLead && saved.id === newId && saved.isLead && saved.teamworkTaskId === null) {
+    const makeCard = autoLead && saved.id === newId && saved.isLead && saved.teamworkTaskId === null;
+    if (makeCard || form) {
+      const { fields } = submission;
       after(async () => {
+        // First, so the card has the questions, the company and the source too.
+        if (form) await relabelSubmission(saved.id, form, fields, body as Record<string, unknown>);
+        if (!makeCard) return;
         const warning = await ensureLeadCard(saved.id);
-        if (warning) console.error(`${source.label} webhook: a lead form's entry is in Leads without a Teamwork card.`);
+        if (warning) console.error(`${source.label} webhook: a lead form's entry is in Leads, but its Teamwork card was not made or not placed.`);
       });
     }
     return reply(200, { status: "ok", id: saved.id });

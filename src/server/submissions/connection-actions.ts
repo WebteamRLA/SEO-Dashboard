@@ -72,7 +72,7 @@ export async function switchFormsToServer(): Promise<Result> {
 
 /**
  * Marks a form as a lead form, or stops treating it as one. From then on its
- * new entries go straight to Leads › Backlog with a Teamwork card; entries
+ * new entries go straight to Leads › First Contact with a Teamwork card; entries
  * already received stay as they are.
  */
 export async function setLeadFormAction(name: unknown, on: unknown): Promise<Result> {

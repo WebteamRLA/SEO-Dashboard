@@ -158,7 +158,7 @@ export function LeadsProvider({
           toast.error(result.error);
           return;
         }
-        toast.success("Added to the Teamwork Pipeline board, in Backlog");
+        toast.success("Added to the Teamwork Pipeline board");
         router.refresh();
       });
     },

@@ -34,7 +34,7 @@ export interface Conversion {
   submissions: number;
   spam: number;
   leads: number;
-  /** Still being worked: past Backlog, not won or lost. */
+  /** Still being worked: past First Contact, not won or lost. */
   inProgress: number;
   won: number;
   lost: number;
@@ -80,7 +80,7 @@ export function conversionFor(submissions: readonly FormSubmission[], range: Dat
     steps: [
       { id: "submissions", label: "Submissions", hint: "Forms sent from the website, spam left out", count: real.length },
       { id: "leads", label: "Became leads", hint: "Tagged as a lead on Submissions", count: leads.length },
-      { id: "contacted", label: "Contacted", hint: "Moved past Backlog on the Leads board", count: contacted },
+      { id: "contacted", label: "Contacted", hint: "Moved past First Contact on the Leads board", count: contacted },
       { id: "quoted", label: "Quote or proposal sent", hint: "Reached a quote, offer or proposal column", count: quoted },
       { id: "won", label: "Won", hint: "In the WON column", count: won },
     ],
@@ -117,19 +117,19 @@ export interface WaitingLead {
   days: number;
 }
 
-/** A lead untouched in Backlog for this many whole days needs a first contact. */
+/** A lead untouched in Backlog or First Contact for this many whole days needs a first contact. */
 export const WAITING_DAYS = 3;
 
 const DAY_MS = 86_400_000;
 
 /**
- * Leads still in Backlog for WAITING_DAYS or more, longest wait first. Not
+ * Leads still in Backlog or First Contact for WAITING_DAYS or more, longest wait first. Not
  * limited to the period: a lead waiting since last month still needs a call.
  */
 export function waitingLeads(submissions: readonly FormSubmission[], today: ISODate): WaitingLead[] {
   const todayMs = Date.parse(`${today}T00:00:00Z`);
   return submissions
-    .filter((submission) => submission.isLead && leadColumn(submission.leadColumn).id === "backlog")
+    .filter((submission) => submission.isLead && leadColumn(submission.leadColumn).stage === "new")
     .flatMap((submission) => {
       const since = submission.leadTaggedAt ?? submission.submittedAt;
       if (!since) return [];

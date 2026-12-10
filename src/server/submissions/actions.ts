@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { DEFAULT_LEAD_COLUMN, isLeadColumnId, leadColumn } from "@/lib/domain/lead-columns";
+import { DEFAULT_LEAD_COLUMN, isLeadColumnId, leadColumn, NEW_LEAD_COLUMN_ID } from "@/lib/domain/lead-columns";
 import { teamworkCardIdOf } from "@/lib/domain/teamwork-lead-card";
 import { requireSessionUser } from "@/server/auth/session";
 import { createDb, releaseDb } from "@/server/db/client";
@@ -31,15 +31,20 @@ export async function setSubmissionLead(id: unknown, isLead: unknown): Promise<L
   const db = createDb();
   let teamworkTaskId: number | null = null;
   try {
-    const row = await db.formSubmission.findUnique({ where: { id }, select: { teamworkTaskId: true } });
+    const row = await db.formSubmission.findUnique({ where: { id }, select: { teamworkTaskId: true, isLead: true } });
     if (!row) return { ok: false, error: NOT_FOUND };
     teamworkTaskId = row.teamworkTaskId;
     await db.formSubmission.update({
       where: { id },
       data: isLead
-        ? { isLead: true, leadTaggedAt: new Date(), leadTaggedBy: user.name }
-        : // Tagged again later, it starts over in Backlog.
-          { isLead: false, leadTaggedAt: null, leadTaggedBy: null, leadColumn: DEFAULT_LEAD_COLUMN.id, leadMovedAt: null },
+        ? {
+            isLead: true,
+            leadTaggedAt: new Date(),
+            leadTaggedBy: user.name,
+            // Already a lead: it stays in the column the team moved it to.
+            ...(row.isLead ? {} : { leadColumn: NEW_LEAD_COLUMN_ID, leadMovedAt: new Date() }),
+          }
+        : { isLead: false, leadTaggedAt: null, leadTaggedBy: null, leadColumn: DEFAULT_LEAD_COLUMN.id, leadMovedAt: null },
     });
   } catch (error) {
     console.error("Tagging a submission failed:", describeError(error));

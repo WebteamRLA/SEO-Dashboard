@@ -87,18 +87,20 @@ describe("percentOf", () => {
 });
 
 describe("waitingLeads", () => {
-  it("lists leads in Backlog for three days or more, longest first", () => {
+  it("lists leads in Backlog or First Contact for three days or more, longest first", () => {
     const waiting = waitingLeads(
       [
         submission("fresh", { isLead: true, leadTaggedAt: "2026-11-29T10:00:00.000Z" }),
         submission("old", { isLead: true, leadTaggedAt: "2026-11-20T10:00:00.000Z" }),
         submission("older", { isLead: true, leadTaggedAt: "2026-11-10T10:00:00.000Z" }),
-        submission("moved", { isLead: true, leadColumn: "first-contact", leadTaggedAt: "2026-11-01T10:00:00.000Z" }),
+        submission("first", { isLead: true, leadColumn: "first-contact", leadTaggedAt: "2026-11-05T10:00:00.000Z" }),
+        submission("moved", { isLead: true, leadColumn: "scheduled-call", leadTaggedAt: "2026-11-01T10:00:00.000Z" }),
         submission("not-a-lead", { submittedAt: "2026-11-01T10:00:00.000Z" }),
       ],
       "2026-12-01",
     );
     expect(waiting.map((lead) => [lead.id, lead.days])).toEqual([
+      ["first", 26],
       ["older", 21],
       ["old", 11],
     ]);

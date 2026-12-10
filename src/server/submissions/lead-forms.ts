@@ -6,7 +6,7 @@ import { createDb, releaseDb } from "@/server/db/client";
 /**
  * The forms an admin marked as lead forms on Settings › Integrations › Website
  * forms, kept in application_setting by name. A new entry from one of them is
- * stored as a lead in Backlog, with a Teamwork card, without anyone tagging it.
+ * stored as a lead in First Contact, with a Teamwork card, without anyone tagging it.
  */
 const SETTING = "forms.lead-forms";
 

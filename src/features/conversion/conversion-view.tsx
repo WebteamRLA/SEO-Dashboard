@@ -264,7 +264,7 @@ export function ConversionView({
         <Panel
           flush
           title="Leads waiting for first contact"
-          description={`In Backlog for ${WAITING_DAYS} days or more, longest first · any date`}
+          description={`In Backlog or First Contact for ${WAITING_DAYS} days or more, longest first · any date`}
           actions={waiting.length > 0 ? <StatusBadge tone="warning" label={`${waiting.length} waiting`} /> : null}
         >
           {waiting.length === 0 ? (
@@ -285,7 +285,7 @@ export function ConversionView({
                 </li>
               ))}
               {waiting.length > 10 ? (
-                <li className="px-5 py-2.5 text-xs text-ink-quiet">and {waiting.length - 10} more in Backlog on the Leads board</li>
+                <li className="px-5 py-2.5 text-xs text-ink-quiet">and {waiting.length - 10} more waiting on the Leads board</li>
               ) : null}
             </ul>
           )}

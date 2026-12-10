@@ -139,7 +139,7 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         title="Forms on the website"
         description={
           received > 0
-            ? `${received} ${received === 1 ? "form has" : "forms have"} sent entries to the dashboard, ${leadForms} ${leadForms === 1 ? "is a lead form" : "are lead forms"}. New entries from a lead form go straight to Leads › Backlog, with a Teamwork card. After a new secret, update the webhook of each form.`
+            ? `${received} ${received === 1 ? "form has" : "forms have"} sent entries to the dashboard, ${leadForms} ${leadForms === 1 ? "is a lead form" : "are lead forms"}. New entries from a lead form go straight to Leads › First Contact, with a Teamwork card. After a new secret, update the webhook of each form.`
             : "No form has sent an entry to the dashboard yet."
         }
       >

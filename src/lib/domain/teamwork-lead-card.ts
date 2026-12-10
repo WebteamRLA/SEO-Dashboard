@@ -1,4 +1,4 @@
-import type { Lead, LeadSource } from "@/lib/types";
+import type { ISODate, Lead, LeadSource } from "@/lib/types";
 import { DEFAULT_LEAD_COLUMN, LEAD_COLUMNS } from "./lead-columns";
 
 /**
@@ -67,7 +67,7 @@ export function leadCardDescription(lead: Lead): string {
   ];
   const answers = lead.submission?.fields ?? [];
   if (answers.length > 0) {
-    lines.push("", "Form answers:", ...answers.map((field) => `${field.label}: ${field.value}`));
+    lines.push("", "Form answers:", ...answers.map((field) => `${field.label}${/[?:]$/.test(field.label) ? "" : ":"} ${field.value}`));
   }
   return lines.join("\n");
 }
@@ -75,6 +75,35 @@ export function leadCardDescription(lead: Lead): string {
 /** The card's title: the company when the form names one, else the person, as cards are named by hand. */
 export function leadCardTitle(lead: Lead): string {
   return (lead.company ?? lead.name).slice(0, 250);
+}
+
+/** Who new leads are assigned to in Teamwork, by name: ids differ between Teamwork sites. */
+export const LEAD_CARD_ASSIGNEE = "Courtney Wasserburger";
+
+/** A person on the Pipeline project. */
+export interface TeamworkPerson {
+  id: number;
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
+/** The id of the person new leads are assigned to, or null when they are not on the project. */
+export function leadCardAssigneeId(people: readonly TeamworkPerson[]): number | null {
+  const name = (person: TeamworkPerson) => normalise(`${person.firstName ?? ""} ${person.lastName ?? ""}`);
+  return people.find((person) => name(person) === normalise(LEAD_CARD_ASSIGNEE))?.id ?? null;
+}
+
+/** A new lead's card as Teamwork's create-task call takes it: high priority, starting and due `today`. */
+export function leadCardTask(lead: Lead, options: { tagId: number | null; assigneeId: number | null; today: ISODate }) {
+  return {
+    name: leadCardTitle(lead),
+    description: leadCardDescription(lead),
+    priority: "high",
+    startAt: options.today,
+    dueAt: options.today,
+    ...(options.assigneeId ? { assignees: { userIds: [options.assigneeId] } } : {}),
+    ...(options.tagId ? { tagIds: [options.tagId] } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- Cards made in Teamwork

@@ -5,22 +5,26 @@ import { createDb, releaseDb } from "@/server/db/client";
 import { leadColumn } from "@/lib/domain/lead-columns";
 import {
   columnIdForStage,
-  leadCardDescription,
-  leadCardTitle,
+  LEAD_CARD_ASSIGNEE,
+  leadCardAssigneeId,
+  leadCardTask,
   SOURCE_TAG,
   stageIdForColumn,
   TEAMWORK_BACKLOG_STAGE,
   teamworkCardToLead,
   type TeamworkCard,
+  type TeamworkPerson,
   type TeamworkStage,
 } from "@/lib/domain/teamwork-lead-card";
+import { instantDay } from "@/lib/format";
 import type { Lead } from "@/lib/types";
+import { describeError } from "@/server/log";
 import { teamworkRequest, TeamworkRequestError } from "./client";
 import { getTeamworkConfig, type TeamworkConfig } from "./config";
 
 /**
  * Two-way sync between the dashboard's Leads board and the Teamwork Pipeline
- * board. Tagging a lead creates its card in Backlog; moving or deleting it in
+ * board. Tagging a lead creates its card in First Contact; moving or deleting it in
  * the dashboard does the same in Teamwork at once. Moves made in Teamwork are
  * read back when a lead page loads (at most a minute old).
  */
@@ -31,6 +35,8 @@ interface BoardSetup {
   tasklistId: number;
   /** Tag ids by name, for the source tag. */
   tags: Map<string, number>;
+  /** Who new cards are assigned to. Null when they are not on the project. */
+  assigneeId: number | null;
 }
 
 interface BoardTask {
@@ -86,10 +92,17 @@ interface TasksResponse {
 
 async function loadSetup(config: TeamworkConfig): Promise<BoardSetup> {
   const project = config.pipelineProjectId;
-  const [sample, lists, tags] = await Promise.all([
+  const [sample, lists, tags, people] = await Promise.all([
     teamworkRequest<TasksResponse>(config, "GET", `/projects/api/v3/projects/${project}/tasks.json?include=workflows&pageSize=50`),
     teamworkRequest<{ tasklists?: { id: number; name: string }[] }>(config, "GET", `/projects/api/v3/projects/${project}/tasklists.json`),
     teamworkRequest<{ tags?: { id: number; name: string }[] }>(config, "GET", "/projects/api/v3/tags.json?pageSize=500"),
+    // Without the people, cards are still made, just not assigned.
+    teamworkRequest<{ people?: TeamworkPerson[] }>(config, "GET", `/projects/api/v3/projects/${project}/people.json?pageSize=500`).catch(
+      (error: unknown) => {
+        console.error("Reading the Teamwork Pipeline project's people failed:", describeError(error));
+        return { people: [] };
+      },
+    ),
   ]);
   const workflowId =
     Number(process.env.TEAMWORK_PIPELINE_WORKFLOW_ID) ||
@@ -108,6 +121,7 @@ async function loadSetup(config: TeamworkConfig): Promise<BoardSetup> {
     stages: (stages.stages ?? []).map((stage) => ({ id: stage.id, name: stage.name })),
     tasklistId,
     tags: new Map((tags.tags ?? []).map((tag) => [tag.name.trim().toLowerCase(), tag.id])),
+    assigneeId: leadCardAssigneeId(people.people ?? []),
   };
 }
 
@@ -156,17 +170,17 @@ export function teamworkCardUrl(site: string | null, taskId: number): string | n
   return site ? `${site}/app/tasks/${taskId}` : null;
 }
 
-/** Creates the lead's card in Teamwork's Backlog, tagged by source. Returns the card's id. */
+/**
+ * Creates the lead's card, tagged by source, high priority, dated today and
+ * assigned. Teamwork puts it in Backlog: the caller moves it. Returns its id.
+ */
 export async function createLeadCard(lead: Lead): Promise<number> {
   const config = await getTeamworkConfig();
-  const { tasklistId, tags } = await setup(config);
+  const { tasklistId, tags, assigneeId } = await setup(config);
   const tagName = SOURCE_TAG[lead.attribution.source];
-  const tagId = tagName ? tags.get(tagName.toLowerCase()) : undefined;
-  const task = {
-    name: leadCardTitle(lead),
-    description: leadCardDescription(lead),
-    ...(tagId ? { tagIds: [tagId] } : {}),
-  };
+  const tagId = (tagName && tags.get(tagName.toLowerCase())) || null;
+  if (!assigneeId) console.error(`A lead's Teamwork card is not assigned: ${LEAD_CARD_ASSIGNEE} was not found on the Pipeline project.`);
+  const task = leadCardTask(lead, { tagId, assigneeId, today: instantDay(new Date().toISOString()) });
   const path = `/projects/api/v3/tasklists/${tasklistId}/tasks.json`;
   type Created = { task?: { id: number } };
   let created: Created;

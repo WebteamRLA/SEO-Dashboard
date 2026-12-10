@@ -15,6 +15,8 @@ const { readLeadForms, ensureLeadCard, scheduled } = vi.hoisted(() => ({
 }));
 vi.mock("./lead-forms", () => ({ readLeadForms }));
 vi.mock("./lead-card", () => ({ ensureLeadCard }));
+const { relabelSubmission } = vi.hoisted(() => ({ relabelSubmission: vi.fn<(id: string, form: unknown) => Promise<void>>() }));
+vi.mock("./relabel", () => ({ relabelSubmission }));
 // The webhook makes the Teamwork card after replying: the tests run that work by hand.
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => scheduled.push(task) }));
 
@@ -46,6 +48,8 @@ const findUnique = vi.fn<() => Promise<{ id: string } | null>>();
 function resetLeadForms(forms: string[] = []) {
   readLeadForms.mockReset();
   readLeadForms.mockResolvedValue(forms);
+  relabelSubmission.mockReset();
+  relabelSubmission.mockResolvedValue(undefined);
   ensureLeadCard.mockReset();
   ensureLeadCard.mockResolvedValue(undefined);
   scheduled.length = 0;
@@ -232,9 +236,9 @@ describe("Lead forms", () => {
     vi.restoreAllMocks();
   });
 
-  it("stores a new entry from a lead form as a lead in Backlog, then makes its Teamwork card", async () => {
+  it("stores a new entry from a lead form as a lead in First Contact, then makes its Teamwork card", async () => {
     expect((await post(ENTRY, {}, LEAD_URL)).status).toBe(200);
-    expect(created()).toMatchObject({ isLead: true, leadTaggedBy: "Lead form (automatic)", leadColumn: "backlog" });
+    expect(created()).toMatchObject({ isLead: true, leadTaggedBy: "Lead form (automatic)", leadColumn: "first-contact" });
     expect(created().leadTaggedAt).toBeInstanceOf(Date);
     // A resend never changes what the team decided.
     expect((upsert.mock.calls[0]?.[0] as UpsertArgs).update).not.toHaveProperty("isLead");
@@ -243,6 +247,25 @@ describe("Lead forms", () => {
     expect(scheduled).toHaveLength(1);
     await scheduled[0]!();
     expect(ensureLeadCard).toHaveBeenCalledWith(args().create.id);
+  });
+
+  it("reads the form's questions before making the card, so the card has them", async () => {
+    const entry = { ...JSON.parse(ENTRY), __submission: { id: 9, form_id: 7, source_url: "https://rightleftagency.com/name-your-own-price/?utm_source=x" } };
+    await post(JSON.stringify(entry), {}, LEAD_URL);
+    await scheduled[0]!();
+    expect(relabelSubmission.mock.calls[0]?.slice(0, 2)).toEqual([
+      args().create.id,
+      { formId: "7", pageUrl: "https://rightleftagency.com/name-your-own-price/" },
+    ]);
+    expect(relabelSubmission.mock.invocationCallOrder[0]).toBeLessThan(ensureLeadCard.mock.invocationCallOrder[0]!);
+  });
+
+  it("reads the questions of an entry that is not a lead, without a card", async () => {
+    const entry = { ...JSON.parse(ENTRY), __submission: { form_id: 1, source_url: "https://rightleftagency.com/support/" } };
+    await post(JSON.stringify(entry), {}, `${URL_BASE}?form=Support`);
+    await scheduled[0]!();
+    expect(relabelSubmission).toHaveBeenCalledOnce();
+    expect(ensureLeadCard).not.toHaveBeenCalled();
   });
 
   it("makes one card when two copies of the same entry arrive at once", async () => {

@@ -3,7 +3,9 @@ import type { FormSubmission } from "@/lib/types";
 import { submissionToLead } from "./submission-lead";
 import {
   columnIdForStage,
+  leadCardAssigneeId,
   leadCardDescription,
+  leadCardTask,
   leadCardTitle,
   SOURCE_TAG,
   sourceForTags,
@@ -40,7 +42,7 @@ const SUBMISSION: FormSubmission = {
     { label: "Name", value: "Ada Example" },
     { label: "Company", value: "Example Co" },
     { label: "Website", value: "example.co" },
-    { label: "How did you find us", value: "ChatGPT" },
+    { label: "How did you find us?", value: "ChatGPT" },
   ],
   isLead: true,
   leadTaggedAt: null,
@@ -86,6 +88,33 @@ describe("the Teamwork card", () => {
       "Notes: We need a new site.",
     ]);
     expect(text).toContain("Form answers:\nName: Ada Example");
+    expect(text).toContain("\nHow did you find us? ChatGPT");
+  });
+});
+
+describe("leadCardTask", () => {
+  const lead = submissionToLead(SUBMISSION);
+
+  it("is high priority, starts and is due today, and is assigned", () => {
+    expect(leadCardTask(lead, { tagId: 7, assigneeId: 12, today: "2026-12-10" })).toMatchObject({
+      name: "Example Co",
+      priority: "high",
+      startAt: "2026-12-10",
+      dueAt: "2026-12-10",
+      assignees: { userIds: [12] },
+      tagIds: [7],
+    });
+  });
+
+  it("leaves out an assignee and a tag Teamwork does not have", () => {
+    const task = leadCardTask(lead, { tagId: null, assigneeId: null, today: "2026-12-10" });
+    expect(task).not.toHaveProperty("assignees");
+    expect(task).not.toHaveProperty("tagIds");
+  });
+
+  it("finds the assignee by name", () => {
+    expect(leadCardAssigneeId([{ id: 1, firstName: "Ada", lastName: "Example" }, { id: 2, firstName: "Courtney", lastName: "Wasserburger " }])).toBe(2);
+    expect(leadCardAssigneeId([{ id: 1, firstName: "Courtney", lastName: null }])).toBeNull();
   });
 });
 
@@ -111,7 +140,7 @@ describe("teamworkCardToLead", () => {
       email: "jo@customsigns.com",
       message: "Wants a quote",
       submittedAt: "2026-10-05T10:00:00Z",
-      stage: "contacted",
+      stage: "new",
       attribution: { source: "Referral", heardFrom: "Referral" },
       submission: { columnId: "first-contact", teamworkTaskId: 4321, teamworkUrl: "https://x.teamwork.com/app/tasks/4321" },
     });

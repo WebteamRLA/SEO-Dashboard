@@ -37,7 +37,7 @@ export interface ReceivedForm {
   entries: number;
   /** Null for a lead form that has sent nothing yet. */
   lastAt: string | null;
-  /** New entries from it go straight to Leads › Backlog. */
+  /** New entries from it go straight to Leads › First Contact. */
   leadForm: boolean;
   /** Its webhook address (Fluent Forms or Elementor), or null when unknown. */
   address: string | null;

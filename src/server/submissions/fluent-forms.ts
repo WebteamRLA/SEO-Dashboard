@@ -136,6 +136,11 @@ export function humanise(key: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** The label an answer is stored under when only its field name is known. `key` is lower-cased. */
+export function answerLabel(key: string): string {
+  return LABELS[key] ?? humanise(key);
+}
+
 /** One answer as text. Names arrive as objects (joined with spaces), checkboxes as lists. */
 function answerText(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -188,7 +193,7 @@ export function toSubmission(
       continue;
     }
     const text = answerText(value).slice(0, MAX_FIELD_LENGTH);
-    if (text) fields.push({ label: LABELS[key] ?? humanise(key), value: text });
+    if (text) fields.push({ label: answerLabel(key), value: text });
     if (fields.length >= MAX_FIELDS) break;
   }
   if (fields.length === 0) return null;
