@@ -1,6 +1,6 @@
 import "server-only";
 import type { DateRange } from "@/lib/date-range";
-import { buildAiVisibilityView, readStoredResult, type AiCheckResult, type AiCheckResultV1, type AiVisibilityView, type AnswerExcerpts, type BuyerQuestion, type StoredCheck } from "@/lib/domain/ai-visibility";
+import { buildAiVisibilityView, expectedCheckCost, readStoredResult, type AiCheckResult, type AiCheckResultV1, type AiVisibilityView, type AnswerExcerpts, type BuyerQuestion, type StoredCheck } from "@/lib/domain/ai-visibility";
 import type { ISODate } from "@/lib/types";
 import { getAiCheckAccess, getAiVisibilityConfig } from "@/server/ai-visibility/config";
 import { STALE_RUN_MS } from "@/server/ai-visibility/jobs";
@@ -12,6 +12,15 @@ export type { AiVisibilityView, QuestionRow, CompanyRow, CitedPage, CheckPoint, 
 /** About two years of weekly checks: enough for any period the date filter offers. */
 const MAX_CHECKS = 110;
 
+export interface CheckCharge {
+  /** In USD, from the last full check; null when there is none to go by. */
+  cost: number | null;
+  /** Who takes the money. */
+  account: "treg.to balance" | "DataForSEO account";
+  /** AI tools asked, one question each. */
+  tools: number;
+}
+
 export interface AiVisibilityData {
   view: AiVisibilityView;
   /** TREG_TOKEN (or the DataForSEO login) is set. */
@@ -22,6 +31,8 @@ export interface AiVisibilityData {
   /** When the newest check ended, well or not: the run button stops waiting once this moves. */
   lastFinishedAt: string | null;
   canRun: boolean;
+  /** What "Run check now" will charge, for its warning. */
+  charge: CheckCharge;
   /** Admins and managers may change the buyer questions. */
   canEditQuestions: boolean;
   /** Saved questions the check on show did not ask (changed since), in tool order. */
@@ -37,7 +48,7 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
         where: { status: "ok" },
         orderBy: { startedAt: "desc" },
         take: MAX_CHECKS,
-        select: { id: true, startedAt: true, result: true },
+        select: { id: true, startedAt: true, result: true, cost: true },
       }),
       db.aiVisibilityRun.findMany({
         orderBy: { startedAt: "desc" },
@@ -47,9 +58,10 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
       getAiVisibilityConfig(),
     ]);
 
-    const checks: StoredCheck[] = rows
+    const runs = rows
       .filter((row) => row.result !== null)
-      .map((row) => ({ id: row.id, at: row.startedAt.toISOString(), result: readStoredResult(row.result as unknown as AiCheckResult | AiCheckResultV1) }));
+      .map((row) => ({ ...row, result: row.result as unknown as AiCheckResult | AiCheckResultV1 }));
+    const checks: StoredCheck[] = runs.map((run) => ({ id: run.id, at: run.startedAt.toISOString(), result: readStoredResult(run.result) }));
     const snapshotId = buildAiVisibilityView(checks, range, today).snapshot?.id;
     const excerpts = snapshotId
       ? (((await db.aiVisibilityRun.findUnique({ where: { id: snapshotId }, select: { excerpts: true } }))?.excerpts ?? null) as AnswerExcerpts | null)
@@ -71,13 +83,19 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
         ? { message: failed.error ?? "The check failed.", at: (failed.finishedAt ?? failed.startedAt).toISOString() }
         : null;
 
+    const access = getAiCheckAccess();
     return {
       view,
-      connected: getAiCheckAccess() !== null,
+      connected: access !== null,
       running: ended.some((row) => row.status === "running"),
       error,
       lastFinishedAt: (failed?.finishedAt ?? null)?.toISOString() ?? null,
       canRun: user.role === "admin",
+      charge: {
+        cost: expectedCheckCost(runs, config.questions),
+        account: access?.via === "dataforseo" ? "DataForSEO account" : "treg.to balance",
+        tools: config.questions.length,
+      },
       canEditQuestions: user.role === "admin" || user.role === "manager",
       pendingQuestions: config.questions.filter((question) => !asked.has(`${question.tool}:${question.id}`)),
     };

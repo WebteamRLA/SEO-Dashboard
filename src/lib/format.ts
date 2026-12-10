@@ -88,6 +88,8 @@ const currencyFormatter = new Intl.NumberFormat(LOCALE, {
   maximumFractionDigits: 0,
 });
 
+const centsFormatter = new Intl.NumberFormat(LOCALE, { style: "currency", currency: CURRENCY });
+
 const compactFormatter = new Intl.NumberFormat(LOCALE, {
   notation: "compact",
   maximumFractionDigits: 1,
@@ -128,6 +130,11 @@ export function formatDuration(seconds: number): string {
 
 export function formatCurrency(value: number | null): string {
   return value === null ? "—" : currencyFormatter.format(value);
+}
+
+/** `0.0914` becomes `$0.09`, for small charges that whole dollars would hide. */
+export function formatCents(value: number): string {
+  return centsFormatter.format(value);
 }
 
 export function formatNumber(value: number): string {

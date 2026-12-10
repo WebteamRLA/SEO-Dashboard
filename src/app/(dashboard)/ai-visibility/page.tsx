@@ -31,7 +31,11 @@ export default async function AiVisibilityPage({
       <PageHeader
         title="AI visibility"
         description={`Whether ChatGPT, Perplexity, Claude, Gemini and Google AI recommend the agency · Weekly check through DataForSEO, visits from GA4 · ${describePeriod(period)}`}
-        actions={data.canRun ? <RunCheckButton running={data.running} lastFinishedAt={data.lastFinishedAt} disabled={!data.connected} /> : null}
+        actions={
+          data.canRun ? (
+            <RunCheckButton running={data.running} lastFinishedAt={data.lastFinishedAt} charge={data.charge} disabled={!data.connected} />
+          ) : null
+        }
       />
       <AiVisibilityView data={data} visits={visits} rangeLabel={formatRange(period.range)} setupNotice={<CheckStatus data={data} />} />
     </PageBody>

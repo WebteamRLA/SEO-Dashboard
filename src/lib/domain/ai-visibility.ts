@@ -285,6 +285,22 @@ export function readStoredResult(stored: AiCheckResult | AiCheckResultV1): AiChe
   return { version: 2, brand: stored.brand, competitors: stored.competitors, questions, tools };
 }
 
+/**
+ * What the next check will cost in USD, going by the newest check where every
+ * AI tool now asked gave an answer: a tool that fails is not billed, so a check
+ * with a gap would read too low. Checks of all 50 questions cost far more and
+ * are skipped. Null when no check can tell. Runs come newest first.
+ */
+export function expectedCheckCost(
+  runs: { cost: number | null; result: AiCheckResult | AiCheckResultV1 }[],
+  questions: BuyerQuestion[],
+): number | null {
+  const run = runs.find(
+    ({ cost, result }) => cost !== null && cost > 0 && result.version === 2 && questions.every(({ tool }) => result.tools[tool]?.status === "ok"),
+  );
+  return run?.cost ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // From stored checks to the page
 // ---------------------------------------------------------------------------

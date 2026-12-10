@@ -3,6 +3,7 @@ import {
   AI_TOOL_IDS,
   buildAiVisibilityView,
   DEFAULT_AI_VISIBILITY_CONFIG,
+  expectedCheckCost,
   mentions,
   ownPage,
   parseAiVisibilityConfig,
@@ -230,5 +231,30 @@ describe("setQuestion", () => {
     expect(setQuestion(config, "chatgpt", "   ")).toEqual({ ok: false, error: "Type a question first." });
     expect(setQuestion(config, "chatgpt", config.questions[0]!.text.toUpperCase())).toEqual({ ok: false, error: "ChatGPT is already asked that question." });
     expect(setQuestion(config, "chatgpt", "x".repeat(301)).ok).toBe(false);
+  });
+});
+
+describe("expectedCheckCost", () => {
+  const { questions } = DEFAULT_AI_VISIBILITY_CONFIG;
+  const result = (failed: string[] = []): AiCheckResult => ({
+    version: 2,
+    brand: BRAND,
+    competitors: [],
+    questions,
+    tools: Object.fromEntries(questions.map(({ tool }) => [tool, { status: failed.includes(tool) ? "error" : "ok", model: null, answers: {} }])),
+  });
+  const old: AiCheckResultV1 = { ...result(), version: 1, questions: [] };
+
+  it("takes the newest check", () => {
+    expect(expectedCheckCost([{ cost: 0.09, result: result() }, { cost: 0.11, result: result() }], questions)).toBe(0.09);
+  });
+
+  it("skips a check where an AI tool failed, or with no cost stored", () => {
+    const runs = [{ cost: 0.04, result: result(["claude"]) }, { cost: null, result: result() }, { cost: 0.1, result: result() }];
+    expect(expectedCheckCost(runs, questions)).toBe(0.1);
+  });
+
+  it("does not go by a check of all 50 questions", () => {
+    expect(expectedCheckCost([{ cost: 4.28, result: old }], questions)).toBeNull();
   });
 });
