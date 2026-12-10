@@ -1,5 +1,6 @@
 import type { FormSubmission, Lead, LeadSource, SubmissionField } from "@/lib/types";
 import { leadColumn } from "./lead-columns";
+import { websiteName } from "./website-name";
 
 /**
  * A website submission tagged as a lead, as a lead. Pure, so it is unit-tested.
@@ -32,9 +33,24 @@ export function sourceForAnswer(answer: string | null): LeadSource {
   return SOURCE_PATTERNS.find((entry) => entry.pattern.test(answer))?.source ?? "Unknown";
 }
 
-/** The company, from an answer labelled as one. */
+const COMPANY_LABEL = /company|business|organi[sz]ation|brand/i;
+const WEBSITE_LABEL = /website|site url|\burl\b|domain/i;
+
+/** The person's website, from an answer labelled as one. */
+export function websiteAnswer(fields: readonly SubmissionField[]): string | null {
+  return fields.find((field) => WEBSITE_LABEL.test(field.label))?.value ?? null;
+}
+
+/**
+ * The company, from an answer labelled as one. "Company website" asks for an
+ * address, not a name: without a company name, the name is taken from it.
+ */
 function companyAnswer(fields: readonly SubmissionField[]): string | null {
-  return fields.find((field) => /company|business|organi[sz]ation|brand/i.test(field.label))?.value ?? null;
+  const company = fields.find((field) => COMPANY_LABEL.test(field.label) && !WEBSITE_LABEL.test(field.label))?.value;
+  // Some people type their address as the company name.
+  if (company) return /^(https?:\/\/|www\.)/i.test(company.trim()) ? (websiteName(company) ?? company) : company;
+  const website = websiteAnswer(fields);
+  return website ? websiteName(website) : null;
 }
 
 export function submissionToLead(submission: FormSubmission): Lead {

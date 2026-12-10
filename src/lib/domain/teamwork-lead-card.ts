@@ -1,5 +1,6 @@
 import type { ISODate, Lead, LeadSource } from "@/lib/types";
 import { DEFAULT_LEAD_COLUMN, LEAD_COLUMNS } from "./lead-columns";
+import { websiteAnswer } from "./submission-lead";
 
 /**
  * How a dashboard lead maps to its card on the Teamwork Pipeline board. Pure,
@@ -45,11 +46,6 @@ export function stageIdForColumn(columnId: string, stages: readonly TeamworkStag
   return stages.find((stage) => normalise(stage.name) === normalise(column.name))?.id ?? null;
 }
 
-/** An answer labelled as the person's website, if the form asks. */
-function websiteAnswer(lead: Lead): string | null {
-  return lead.submission?.fields.find((field) => /website|site url|\burl\b|domain/i.test(field.label))?.value ?? null;
-}
-
 /**
  * The card's description, in the template the team already uses on Pipeline
  * cards (Source / Contact Name / Contact Email / Website / Notes), then every
@@ -60,19 +56,19 @@ export function leadCardDescription(lead: Lead): string {
     `Source: ${lead.attribution.heardFrom ?? lead.attribution.source}`,
     `Contact Name: ${lead.name}`,
     `Contact Email: ${lead.email ?? ""}`,
-    `Website: ${websiteAnswer(lead) ?? ""}`,
+    `Website: ${websiteAnswer(lead.submission?.fields ?? []) ?? ""}`,
     `Notes: ${lead.message ?? ""}`,
     "",
     `From the website form "${lead.formName ?? "Website form"}"${lead.pageUrl ? ` on ${lead.pageUrl}` : ""}, via the SEO Dashboard.`,
   ];
   const answers = lead.submission?.fields ?? [];
   if (answers.length > 0) {
-    lines.push("", "Form answers:", ...answers.map((field) => `${field.label}${/[?:]$/.test(field.label) ? "" : ":"} ${field.value}`));
+    lines.push("", "Form answers:", ...answers.map((field) => `${field.label}${/[?:!.]$/.test(field.label) ? "" : ":"} ${field.value}`));
   }
   return lines.join("\n");
 }
 
-/** The card's title: the company when the form names one, else the person, as cards are named by hand. */
+/** The card's title: the company (or its website's name) when the form gives one, else the person, as cards are named by hand. */
 export function leadCardTitle(lead: Lead): string {
   return (lead.company ?? lead.name).slice(0, 250);
 }

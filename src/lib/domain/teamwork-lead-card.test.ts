@@ -92,6 +92,28 @@ describe("the Teamwork card", () => {
   });
 });
 
+describe("the card's title", () => {
+  const titleFor = (fields: FormSubmission["fields"]) => leadCardTitle(submissionToLead({ ...SUBMISSION, fields }));
+  const website = { label: "Company Website", value: "https://rightleftagency.com/" };
+
+  it("is the website's name when the form asks for a website but no company name", () => {
+    expect(titleFor([website])).toBe("Rightleftagency");
+    expect(leadCardDescription(submissionToLead({ ...SUBMISSION, fields: [website] }))).toContain("Website: https://rightleftagency.com/");
+  });
+
+  it("is the company name when both are given, whatever their order", () => {
+    expect(titleFor([website, { label: "Company name", value: "Right Left Agency" }])).toBe("Right Left Agency");
+  });
+
+  it("turns an address typed as the company name into a name", () => {
+    expect(titleFor([{ label: "Company name", value: "https://example.com" }])).toBe("Example");
+  });
+
+  it("is the person when the website is not an address", () => {
+    expect(titleFor([{ label: "Company Website", value: "none yet" }])).toBe("Ada Example");
+  });
+});
+
 describe("leadCardTask", () => {
   const lead = submissionToLead(SUBMISSION);
 
