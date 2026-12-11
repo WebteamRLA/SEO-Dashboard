@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  customHtmlWebhookAddress,
   elementorWebhookAddress,
   formNameKey,
   formsWebhookAddress,
@@ -23,6 +24,8 @@ export interface FormsSettings {
   webhookAddress: string | null;
   /** The webhook address to paste into Elementor Pro Forms. */
   elementorAddress: string | null;
+  /** The address the website's custom HTML forms post to. */
+  customHtmlAddress: string | null;
   lastSubmissionAt: string | null;
   /** Every form the dashboard has received, newest entry first, then lead forms that have sent nothing yet. */
   forms: ReceivedForm[];
@@ -33,31 +36,38 @@ export async function getFormsSettings(): Promise<FormsSettings> {
   const user = await requireSessionUser();
   const db = createDb();
   try {
-    const [connection, groups, elementorGroups, leadForms] = await Promise.all([
+    const [connection, groups, elementorGroups, customHtmlGroups, leadForms] = await Promise.all([
       getFormsConnection(),
       db.formSubmission.groupBy({ by: ["formName"], _count: { _all: true }, _max: { submittedAt: true } }),
       db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "elementor:" } } }),
+      db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "html:" } }, _count: { _all: true } }),
       readLeadForms(true),
     ]);
     const site = process.env.BETTER_AUTH_URL;
     const elementorForms = new Set(elementorGroups.map((group) => group.formName));
+    const customHtmlCount = new Map(customHtmlGroups.map((group) => [group.formName, group._count._all]));
     const received: ReceivedForm[] = groups
       .filter((group) => group._max.submittedAt)
-      .map((group) => ({
+      .map((group) => ({ group, customHtml: customHtmlCount.get(group.formName) === group._count._all }))
+      // Only a name every entry of which came from a custom form: a plugin form of the same name can still be a lead form.
+      .map(({ group, customHtml }) => ({
         name: group.formName,
         entries: group._count._all,
         lastAt: group._max.submittedAt!.toISOString(),
-        leadForm: isLeadForm(group.formName, leadForms),
-        // Elementor sends the form's name itself; Fluent Forms is named by ?form=.
-        address: elementorForms.has(group.formName)
-          ? elementorWebhookAddress(site)
-          : formsWebhookAddress(site, group.formName === UNNAMED_FORM ? "" : group.formName),
+        leadForm: !customHtml && isLeadForm(group.formName, leadForms),
+        customHtml,
+        // Elementor and custom forms send the form's name themselves; Fluent Forms is named by ?form=.
+        address: customHtml
+          ? customHtmlWebhookAddress(site)
+          : elementorForms.has(group.formName)
+            ? elementorWebhookAddress(site)
+            : formsWebhookAddress(site, group.formName === UNNAMED_FORM ? "" : group.formName),
       }))
       .sort((a, b) => b.lastAt!.localeCompare(a.lastAt!));
     const seen = new Set(received.map((form) => formNameKey(form.name)));
     const waiting: ReceivedForm[] = leadForms
       .filter((name) => !seen.has(formNameKey(name)))
-      .map((name) => ({ name, entries: 0, lastAt: null, leadForm: true, address: null }));
+      .map((name) => ({ name, entries: 0, lastAt: null, leadForm: true, customHtml: false, address: null }));
     const forms = [...received, ...waiting];
     return {
       canManage: user.role === "admin",
@@ -65,6 +75,7 @@ export async function getFormsSettings(): Promise<FormsSettings> {
       connection,
       webhookAddress: formsWebhookAddress(site),
       elementorAddress: elementorWebhookAddress(site),
+      customHtmlAddress: customHtmlWebhookAddress(site),
       lastSubmissionAt: received[0]?.lastAt ?? null,
       forms,
     };

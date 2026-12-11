@@ -132,7 +132,7 @@ export function ReceivedForms({ forms }: { forms: ReceivedForm[] }) {
                 {unnamed ? <span className="block text-xs font-normal text-ink-quiet">Sent no name: type one above for its address</span> : null}
                 {form.lastAt ? null : <span className="block text-xs font-normal text-ink-quiet">No entry yet</span>}
               </TableCell>
-              <TableCell>{unnamed ? <span className="text-ink-quiet">—</span> : <LeadFormSwitch key={`${form.name}:${form.leadForm}`} name={form.name} on={form.leadForm} />}</TableCell>
+              <TableCell>{form.customHtml ? <span className="text-xs text-ink-quiet">Custom HTML: never</span> : unnamed ? <span className="text-ink-quiet">—</span> : <LeadFormSwitch key={`${form.name}:${form.leadForm}`} name={form.name} on={form.leadForm} />}</TableCell>
               <TableCell className="text-right tabular-nums">{form.entries.toLocaleString("en-US")}</TableCell>
               <TableCell>{form.lastAt ? formatDate(form.lastAt) : "—"}</TableCell>
               <TableCell>

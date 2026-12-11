@@ -28,6 +28,8 @@ export interface ParsedSubmission {
   /** Fluent Forms marked the entry as spam. */
   spam: boolean;
   fields: SubmissionField[];
+  /** When the visitor sent it, for a sender that says. Otherwise the time it arrives. */
+  submittedAt?: Date;
 }
 
 /** The longest value kept for any one field. Protects the database and the UI. */

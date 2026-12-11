@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { handleElementorWebhook, handleFluentFormsWebhook } from "./webhook";
+import { handleCustomHtmlWebhook, handleElementorWebhook, handleFluentFormsWebhook } from "./webhook";
 
 vi.mock("server-only", () => ({}));
 const { createDb } = vi.hoisted(() => ({ createDb: vi.fn() }));
@@ -87,6 +87,7 @@ describe("Fluent Forms webhook", () => {
     const response = await post(ENTRY);
     expect(response.status).toBe(503);
     expect(await response.json()).toEqual({ status: "disconnected" });
+    expect(response.headers.get("retry-after")).toBeNull();
     expect(upsert).not.toHaveBeenCalled();
   });
 
@@ -321,5 +322,125 @@ describe("Lead forms", () => {
     expect(response.status).toBe(200);
     expect(created()).toMatchObject({ isLead: true, formName: "Contact Form" });
     expect(scheduled).toHaveLength(1);
+  });
+});
+
+describe("Custom HTML webhook", () => {
+  let upsert: ReturnType<typeof vi.fn<(args: UpsertArgs) => Promise<Saved>>>;
+  const args = () => upsert.mock.calls[0]?.[0] as UpsertArgs;
+  const HTML_URL = "https://seo.rightleftagency.com/api/leads/html";
+  const BODY = {
+    submission_id: "3f9c2b1e-8a4d-4c7e-9b1a-2d5e6f708192",
+    form_name: "Free Audit Form",
+    source: "https://rightleftagency.com/free-audit/",
+    submitted_at: "2026-12-10T09:30:00Z",
+    fields: { Name: "Ada Example", Email: "Ada@Example.com", Services: ["SEO", "PPC"], Message: "Hello" },
+  };
+
+  function send(body: unknown, headers: Record<string, string> = {}) {
+    return handleCustomHtmlWebhook(
+      new Request(HTML_URL, {
+        method: "POST",
+        body: typeof body === "string" ? body : JSON.stringify(body),
+        headers: { "content-type": "application/json", "x-webhook-secret": SECRET, ...headers },
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    readFormsSetting.mockReset();
+    readFormsSetting.mockResolvedValue(null);
+    upsert = vi.fn(async (call: UpsertArgs) => ({ id: call.create.id as string, isLead: call.create.isLead === true, teamworkTaskId: null }));
+    createDb.mockReset();
+    createDb.mockReturnValue({ formSubmission: { upsert, findUnique } });
+    // Even a form named as a lead form stays out of Leads and Teamwork.
+    resetLeadForms(["Free Audit Form"]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("stores an entry under its submission id, with every answer, the page and the sender's time", async () => {
+    const response = await send(BODY);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: "ok" });
+    expect(args().where.entryKey).toBe("html:3f9c2b1e-8a4d-4c7e-9b1a-2d5e6f708192");
+    expect(args().create).toMatchObject({
+      entryId: "3f9c2b1e-8a4d-4c7e-9b1a-2d5e6f708192",
+      formName: "Free Audit Form",
+      name: "Ada Example",
+      email: "ada@example.com",
+      message: "Hello",
+      pageUrl: "https://rightleftagency.com/free-audit/",
+      submittedAt: new Date("2026-12-10T09:30:00Z"),
+      fields: [
+        { label: "Name", value: "Ada Example" },
+        { label: "Email", value: "Ada@Example.com" },
+        { label: "Services", value: "SEO, PPC" },
+        { label: "Message", value: "Hello" },
+      ],
+    });
+  });
+
+  it("never makes a lead or a Teamwork card, even for a form named as a lead form", async () => {
+    await send(BODY);
+    expect(args().create).not.toHaveProperty("isLead");
+    expect(readLeadForms).not.toHaveBeenCalled();
+    expect(scheduled).toHaveLength(0);
+    expect(ensureLeadCard).not.toHaveBeenCalled();
+  });
+
+  it("answers a resent submission id as a duplicate and leaves the stored entry alone", async () => {
+    findUnique.mockResolvedValue({ id: "sub-first" });
+    const response = await send({ ...BODY, fields: { Email: "changed@example.com" } });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: "duplicate", id: "sub-first" });
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("stores one entry when two copies arrive at once", async () => {
+    upsert.mockImplementationOnce(async () => ({ id: "made-by-the-other-copy", isLead: false, teamworkTaskId: null }));
+    const response = await send(BODY);
+    expect(await response.json()).toEqual({ status: "duplicate", id: "made-by-the-other-copy" });
+    expect(args().update).toEqual({});
+  });
+
+  it("answers a unique-key race as a duplicate", async () => {
+    upsert.mockRejectedValueOnce(Object.assign(new Error("unique"), { code: "P2002" }));
+    expect(await (await send(BODY)).json()).toEqual({ status: "duplicate" });
+  });
+
+  it("lists every problem with a malformed body, and stores nothing", async () => {
+    const response = await send({ form_name: "", fields: "nope" });
+    expect(response.status).toBe(422);
+    const json = (await response.json()) as { status: string; errors: string[] };
+    expect(json.status).toBe("invalid");
+    expect(json.errors).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^submission_id /), expect.stringMatching(/^form_name /), expect.stringMatching(/^fields /)]),
+    );
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body without answers", async () => {
+    const response = await send({ ...BODY, fields: { Email: "", Phone: null } });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({ status: "invalid", errors: ["fields has no answers"] });
+  });
+
+  it("rejects a wrong secret and a body that is not JSON", async () => {
+    expect((await send(BODY, { "x-webhook-secret": "wrong" })).status).toBe(401);
+    expect((await send("{not json")).status).toBe(400);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it("asks the sender to retry later when the database fails", async () => {
+    upsert.mockRejectedValueOnce(new Error("db down"));
+    const response = await send(BODY);
+    expect(response.status).toBe(500);
+    expect(response.headers.get("retry-after")).toBe("60");
   });
 });

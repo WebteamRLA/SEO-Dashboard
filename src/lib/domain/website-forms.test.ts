@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanFormName, elementorWebhookAddress, formsWebhookAddress, isLeadForm, submissionSourceOf, withLeadForm } from "./website-forms";
+import { cleanFormName, customHtmlWebhookAddress, elementorWebhookAddress, formsWebhookAddress, isLeadForm, submissionSourceOf, withLeadForm } from "./website-forms";
 
 describe("formsWebhookAddress", () => {
   it("builds the address from the dashboard's own address", () => {
@@ -50,7 +50,16 @@ describe("submissionSourceOf", () => {
     expect(submissionSourceOf("fluentforms:123:0123456789abcdef")).toBe("fluent-forms");
     expect(submissionSourceOf("fluentforms:content:abc")).toBe("fluent-forms");
     expect(submissionSourceOf("elementor:content:abc")).toBe("elementor");
+    expect(submissionSourceOf("html:3f9c2b1e-8a4d")).toBe("custom-html");
+    expect(submissionSourceOf("htmlish")).toBe("other");
     expect(submissionSourceOf("sheet:42")).toBe("other");
     expect(submissionSourceOf("elementorish")).toBe("other");
+  });
+});
+
+describe("customHtmlWebhookAddress", () => {
+  it("is one address for every custom form", () => {
+    expect(customHtmlWebhookAddress("https://seo.rightleftagency.com/")).toBe("https://seo.rightleftagency.com/api/leads/html");
+    expect(customHtmlWebhookAddress(undefined)).toBeNull();
   });
 });

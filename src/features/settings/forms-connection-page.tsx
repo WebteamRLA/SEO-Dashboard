@@ -57,11 +57,31 @@ function elementorPlugin(address: string): string {
 }, 10, 2 );`;
 }
 
+/** What a custom HTML form's server posts: the shape src/server/submissions/custom-html.ts accepts. */
+const CUSTOM_HTML_EXAMPLE = `POST <address>
+Content-Type: application/json
+X-Webhook-Secret: <webhook secret>
+
+{
+  "submission_id": "3f9c2b1e-8a4d-4c7e-9b1a-2d5e6f708192",
+  "form_name": "Free Audit Form",
+  "source": "https://rightleftagency.com/free-audit/",
+  "submitted_at": "2026-12-11T09:30:00Z",
+  "fields": {
+    "Name": "Ada Example",
+    "Email": "ada@example.com",
+    "Services": ["SEO", "PPC"],
+    "Message": "Hello"
+  }
+}`;
+
+const code = (text: string) => <code className="rounded bg-muted px-1 font-mono text-xs">{text}</code>;
+
 const badge = (tone: StatusTone, label: string) => <StatusBadge tone={tone} label={label} />;
 
 /** Settings › Integrations › Website forms: the webhook address, its secret, and disconnecting. */
 export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
-  const { canManage, serverSecret, connection, webhookAddress, elementorAddress, lastSubmissionAt, forms } = settings;
+  const { canManage, serverSecret, connection, webhookAddress, elementorAddress, customHtmlAddress, lastSubmissionAt, forms } = settings;
   const created = connection?.mode === "secret" ? connection : null;
   const off = connection?.mode === "off" ? connection : null;
   const on = Boolean(created || (!off && serverSecret));
@@ -232,6 +252,46 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
                 {elementorPlugin(elementorAddress)}
               </pre>
             ) : null}
+          </div>
+        </Panel>
+      ) : null}
+
+      {canManage ? (
+        <Panel
+          id="forms-setup-custom-html"
+          title="Set up a custom HTML form"
+          description="For forms built by hand. Every custom form posts to the same address with the same secret, and names itself in the body. Custom forms show on Submissions but never become leads by themselves."
+        >
+          <div className="flex flex-col gap-5">
+            {customHtmlAddress ? (
+              <CopyField label="Custom HTML webhook address" value={customHtmlAddress} />
+            ) : (
+              <p className="rounded-lg bg-tone-warning-bg px-4 py-3 text-[13px] text-ink-body">
+                The dashboard&rsquo;s own address (BETTER_AUTH_URL) is not set, so the webhook address cannot be shown.
+              </p>
+            )}
+            <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+              <li>
+                Send each entry from the website&rsquo;s <strong className="font-medium text-ink">server</strong>, after the form is submitted to it. Never from the
+                visitor&rsquo;s browser: the secret would be public.
+              </li>
+              <li>
+                POST JSON as below, with the header {code("X-Webhook-Secret")}. {code("submission_id")}, {code("form_name")} and {code("fields")} are required;{" "}
+                {code("source")} (the page&rsquo;s address) and {code("submitted_at")} are optional.
+              </li>
+              <li>
+                Make a new {code("submission_id")} (a UUID) for each entry and keep it for that entry&rsquo;s retries: a resend with the same id is answered{" "}
+                {code("duplicate")} and stored once.
+              </li>
+              <li>
+                Retry on a network error or a 500 reply, waiting longer each time (the reply&rsquo;s Retry-After says how long). Do not retry a 4xx: 401 is a
+                wrong secret, 422 lists what is wrong with the body. A 503 means the website forms are switched off here.
+              </li>
+              <li>Send a test entry and check that it shows on Submissions under Custom HTML.</li>
+            </ol>
+            <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-5 text-ink">
+              {CUSTOM_HTML_EXAMPLE.replace("<address>", customHtmlAddress ?? "/api/leads/html")}
+            </pre>
           </div>
         </Panel>
       ) : null}

@@ -5,6 +5,9 @@ export const FORMS_WEBHOOK_PATH = "/api/leads/fluent-forms";
 /** The address Elementor Pro Forms webhooks post to (Actions After Submit › Webhook). */
 export const ELEMENTOR_WEBHOOK_PATH = "/api/leads/elementor";
 
+/** The address the website's own custom HTML forms post to, from the site's server. */
+export const CUSTOM_HTML_WEBHOOK_PATH = "/api/leads/html";
+
 /** Where admins change the website form webhook. */
 export const FORMS_SETTINGS = "/settings/integrations/website-forms";
 
@@ -22,6 +25,7 @@ export const MAX_LEAD_FORMS = 200;
 export const SUBMISSION_SOURCE_LABEL: Record<SubmissionSource, string> = {
   "fluent-forms": "Fluent Forms",
   elementor: "Elementor",
+  "custom-html": "Custom HTML",
   other: "Other",
 };
 
@@ -29,6 +33,7 @@ export const SUBMISSION_SOURCE_LABEL: Record<SubmissionSource, string> = {
 export function submissionSourceOf(entryKey: string): SubmissionSource {
   if (entryKey.startsWith("fluentforms:")) return "fluent-forms";
   if (entryKey.startsWith("elementor:")) return "elementor";
+  if (entryKey.startsWith("html:")) return "custom-html";
   return "other";
 }
 
@@ -39,6 +44,8 @@ export interface ReceivedForm {
   lastAt: string | null;
   /** New entries from it go straight to Leads › First Contact. */
   leadForm: boolean;
+  /** A custom HTML form: it can never be a lead form. */
+  customHtml: boolean;
   /** Its webhook address (Fluent Forms or Elementor), or null when unknown. */
   address: string | null;
 }
@@ -88,4 +95,11 @@ export function elementorWebhookAddress(site: string | undefined): string | null
   const base = site?.trim().replace(/\/+$/, "");
   if (!base || !/^https?:\/\//.test(base)) return null;
   return `${base}${ELEMENTOR_WEBHOOK_PATH}`;
+}
+
+/** The custom HTML forms' webhook address. Every custom form uses it, and names itself in the body. */
+export function customHtmlWebhookAddress(site: string | undefined): string | null {
+  const base = site?.trim().replace(/\/+$/, "");
+  if (!base || !/^https?:\/\//.test(base)) return null;
+  return `${base}${CUSTOM_HTML_WEBHOOK_PATH}`;
 }
