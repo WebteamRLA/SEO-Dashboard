@@ -5,6 +5,7 @@ export const DELIVERY_STATUS_META: Record<DeliveryStatus, { label: string; tone:
   "not-started": { label: "Not started", tone: "neutral" },
   "frontend-preview": { label: "Frontend preview", tone: "info" },
   "in-progress": { label: "In progress", tone: "warning" },
+  "in-review": { label: "In review", tone: "serious" },
   complete: { label: "Complete", tone: "good" },
 };
 
@@ -17,7 +18,7 @@ export function phaseProgress(modules: readonly DeliveryModule[], phase: Phase):
   return toProgress(steps.filter((step) => step.done).length, steps.length);
 }
 
-const STATUS_ORDER: readonly DeliveryStatus[] = ["complete", "frontend-preview", "not-started", "in-progress"];
+const STATUS_ORDER: readonly DeliveryStatus[] = ["complete", "frontend-preview", "not-started", "in-review", "in-progress"];
 
 /** A phase's modules in display order: complete ones first, the ones in progress last. */
 export function phaseModules(modules: readonly DeliveryModule[], phase: Phase): DeliveryModule[] {

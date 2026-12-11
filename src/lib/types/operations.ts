@@ -26,7 +26,7 @@ export interface AiAgent {
 
 /* Delivery roadmap --------------------------------------------------------- */
 
-export type DeliveryStatus = "not-started" | "frontend-preview" | "in-progress" | "complete";
+export type DeliveryStatus = "not-started" | "frontend-preview" | "in-progress" | "in-review" | "complete";
 
 /** A concrete step in a module's delivery. Progress is derived from these. */
 export interface DeliveryStep {

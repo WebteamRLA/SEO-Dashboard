@@ -22,13 +22,5 @@ export default async function DeliveryRoadmapPage() {
     modules: phaseModules(modules, phase),
   }));
 
-  return (
-    <>
-      <p className="text-[13px] text-ink-quiet">
-        Progress is the share of each module&apos;s delivery steps that are finished. Planned dates stay
-        “To be confirmed” until they are confirmed.
-      </p>
-      <DeliveryRoadmap sections={sections} />
-    </>
-  );
+  return <DeliveryRoadmap sections={sections} />;
 }
