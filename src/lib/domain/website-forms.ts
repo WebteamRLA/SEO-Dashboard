@@ -24,8 +24,8 @@ export const MAX_LEAD_FORMS = 200;
 /** Each form plugin's name, as the Submissions filter shows it. */
 export const SUBMISSION_SOURCE_LABEL: Record<SubmissionSource, string> = {
   "fluent-forms": "Fluent Forms",
-  elementor: "Elementor",
-  "custom-html": "Custom HTML",
+  elementor: "Elementor Forms",
+  "custom-html": "Custom Forms",
   other: "Other",
 };
 

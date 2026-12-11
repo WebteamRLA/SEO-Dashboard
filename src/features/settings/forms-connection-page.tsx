@@ -287,7 +287,7 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
                 Retry on a network error or a 500 reply, waiting longer each time (the reply&rsquo;s Retry-After says how long). Do not retry a 4xx: 401 is a
                 wrong secret, 422 lists what is wrong with the body. A 503 means the website forms are switched off here.
               </li>
-              <li>Send a test entry and check that it shows on Submissions under Custom HTML.</li>
+              <li>Send a test entry and check that it shows on Submissions under Custom Forms.</li>
             </ol>
             <pre className="overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-5 text-ink">
               {CUSTOM_HTML_EXAMPLE.replace("<address>", customHtmlAddress ?? "/api/leads/html")}
