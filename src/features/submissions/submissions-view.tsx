@@ -32,7 +32,7 @@ import { deleteSubmission, setSubmissionStatus, type SubmissionStatus } from "@/
 import { cn } from "@/lib/utils";
 
 /** The form plugins, in the order the Source filter lists them. */
-const SOURCES: SubmissionSource[] = ["fluent-forms", "elementor", "custom-html", "other"];
+const SOURCES: SubmissionSource[] = ["fluent-forms", "elementor", "custom-html", "priority-finder", "other"];
 
 const LEAD_FILTER = [
   { value: "lead", label: "Leads" },

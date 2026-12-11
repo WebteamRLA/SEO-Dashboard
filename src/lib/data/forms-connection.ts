@@ -5,6 +5,7 @@ import {
   formNameKey,
   formsWebhookAddress,
   isLeadForm,
+  priorityFinderWebhookAddress,
   UNNAMED_FORM,
   type FormsConnectionView,
   type ReceivedForm,
@@ -36,29 +37,37 @@ export async function getFormsSettings(): Promise<FormsSettings> {
   const user = await requireSessionUser();
   const db = createDb();
   try {
-    const [connection, groups, elementorGroups, customHtmlGroups, leadForms] = await Promise.all([
+    const [connection, groups, elementorGroups, customHtmlGroups, priorityFinderGroups, leadForms] = await Promise.all([
       getFormsConnection(),
       db.formSubmission.groupBy({ by: ["formName"], _count: { _all: true }, _max: { submittedAt: true } }),
       db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "elementor:" } } }),
       db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "html:" } }, _count: { _all: true } }),
+      db.formSubmission.groupBy({ by: ["formName"], where: { entryKey: { startsWith: "priority-finder:" } }, _count: { _all: true } }),
       readLeadForms(true),
     ]);
     const site = process.env.BETTER_AUTH_URL;
     const elementorForms = new Set(elementorGroups.map((group) => group.formName));
     const customHtmlCount = new Map(customHtmlGroups.map((group) => [group.formName, group._count._all]));
+    const priorityFinderCount = new Map(priorityFinderGroups.map((group) => [group.formName, group._count._all]));
     const received: ReceivedForm[] = groups
       .filter((group) => group._max.submittedAt)
-      // A name every entry of which came from a custom form gets the custom forms' address.
-      .map((group) => ({ group, customHtml: customHtmlCount.get(group.formName) === group._count._all }))
-      .map(({ group, customHtml }) => ({
+      // A name every entry of which came from a custom form (or the quiz) gets that address.
+      .map((group) => ({
+        group,
+        customHtml: customHtmlCount.get(group.formName) === group._count._all,
+        priorityFinder: priorityFinderCount.get(group.formName) === group._count._all,
+      }))
+      .map(({ group, customHtml, priorityFinder }) => ({
         name: group.formName,
         entries: group._count._all,
         lastAt: group._max.submittedAt!.toISOString(),
         leadForm: isLeadForm(group.formName, leadForms),
         // Elementor and custom forms send the form's name themselves; Fluent Forms is named by ?form=.
-        address: customHtml
-          ? customHtmlWebhookAddress(site)
-          : elementorForms.has(group.formName)
+        address: priorityFinder
+          ? priorityFinderWebhookAddress(site)
+          : customHtml
+            ? customHtmlWebhookAddress(site)
+            : elementorForms.has(group.formName)
             ? elementorWebhookAddress(site)
             : formsWebhookAddress(site, group.formName === UNNAMED_FORM ? "" : group.formName),
       }))

@@ -8,6 +8,7 @@ import { readFormsSetting } from "./connection";
 import { ensureLeadCard } from "./lead-card";
 import { readLeadForms } from "./lead-forms";
 import { parseCustomHtmlSubmission } from "./custom-html";
+import { allowedOrigins, corsHeaders, honeypotFilled, parsePriorityFinderSubmission, priorityFinderPayload } from "./priority-finder";
 import { redactPayload, toElementorSubmission } from "./elementor";
 import { parseFormEncoded, toSubmission, type ParsedSubmission } from "./fluent-forms";
 import { formOnPage, type FormOnPage } from "./form-labels";
@@ -19,12 +20,22 @@ import { Prisma } from "@/generated/prisma/client";
  *
  * - Fluent Forms Pro (form > Settings & Integrations > WebHook), at /api/leads/fluent-forms;
  * - Elementor Pro Forms (Actions After Submit > Webhook), at /api/leads/elementor;
- * - the website's own custom HTML forms, posted by the site's server, at /api/leads/html.
+ * - the website's own custom HTML forms, posted by the site's server, at /api/leads/html;
+ * - the SaaS Growth Priority Finder quiz, posted from the visitor's browser, at
+ *   /api/leads/priority-finder (see priority-finder.ts).
  *
- * Public, so it is guarded by a shared secret sent in the `X-Webhook-Secret`
- * header: the one an admin created on Settings › Integrations, otherwise
- * FLUENT_FORMS_WEBHOOK_SECRET. Both form plugins use the same secret. Each
- * entry is stored once: a resent webhook refreshes the same row.
+ * Public, so each is guarded. The first three need a shared secret sent in the
+ * `X-Webhook-Secret` header: the one an admin created on Settings › Integrations,
+ * otherwise FLUENT_FORMS_WEBHOOK_SECRET. Both form plugins and the custom forms
+ * use the same secret. Each entry is stored once: a resent webhook refreshes the
+ * same row.
+ *
+ * A browser cannot keep a secret, so the quiz is guarded by its origin instead:
+ * only the origins listed in PRIORITY_FINDER_ORIGINS (comma-separated, exact,
+ * e.g. `https://quiz.example.com,http://localhost:5173`) may post, and each
+ * reply to them carries CORS headers. Unset, the quiz is refused (503). It can
+ * post to its own form only, whose name is fixed on the server. Switching the
+ * website forms off (Settings › Integrations) refuses it too.
  *
  * Optional `?form=Contact%20Us%20Form` on the webhook URL names the form, as
  * Fluent Forms does not send the form's title in the body.
@@ -39,11 +50,18 @@ import { Prisma } from "@/generated/prisma/client";
  * field names, so before that the questions are read from the form's page.
  */
 
+/** Who may post: the reply that refuses the request, or the headers every later reply carries. */
+type Authorization = { ok: true; headers: Record<string, string> } | { ok: false; response: Response };
+
 interface FormSource {
   /** Prefix of the stored entry key. Never change it: existing rows are found by it. */
   key: string;
   /** For the server log. */
   label: string;
+  /** Checks the request may post, before its body is read. */
+  authorize: (request: Request, source: FormSource) => Promise<Authorization>;
+  /** A bot's entry: answered "ok", and nothing is stored. */
+  isBot?: (body: Record<string, unknown>) => boolean;
   /** The entry; null for a body with no answers; or, for a body of a fixed shape, what is wrong with it. */
   toSubmission: (
     body: Record<string, unknown>,
@@ -70,6 +88,7 @@ interface FormSource {
 const FLUENT_FORMS: FormSource = {
   key: "fluentforms",
   label: "Fluent Forms",
+  authorize: authorizeBySecret,
   toSubmission,
   payloadOf: (body) => body,
   formOnPage,
@@ -79,6 +98,7 @@ const FLUENT_FORMS: FormSource = {
 const ELEMENTOR: FormSource = {
   key: "elementor",
   label: "Elementor",
+  authorize: authorizeBySecret,
   toSubmission: toElementorSubmission,
   payloadOf: redactPayload,
   formOnPage: () => null,
@@ -88,6 +108,7 @@ const ELEMENTOR: FormSource = {
 const CUSTOM_HTML: FormSource = {
   key: "html",
   label: "Custom HTML",
+  authorize: authorizeBySecret,
   toSubmission: (body) => {
     const parsed = parseCustomHtmlSubmission(body);
     return parsed.ok ? parsed.submission : { errors: parsed.errors };
@@ -99,6 +120,22 @@ const CUSTOM_HTML: FormSource = {
   entryKeyOf: (submission) => `html:${submission.entryId}`,
   refreshOnResend: false,
 };
+const PRIORITY_FINDER: FormSource = {
+  key: "priority-finder",
+  label: "Priority Finder",
+  authorize: authorizeByOrigin,
+  isBot: honeypotFilled,
+  toSubmission: (body) => {
+    const parsed = parsePriorityFinderSubmission(body);
+    return parsed.ok ? parsed.submission : { errors: parsed.errors };
+  },
+  payloadOf: priorityFinderPayload,
+  formOnPage: () => null,
+  leadForms: true,
+  // The id is checked to be a UUID, so it goes in the key as sent.
+  entryKeyOf: (submission) => `priority-finder:${submission.entryId}`,
+  refreshOnResend: false,
+};
 
 const NO_STORE = { "cache-control": "no-store" };
 /** Form posts are small. Anything larger is not a genuine submission. */
@@ -108,8 +145,8 @@ const DEFAULT_SITE_URL = "https://rightleftagency.com";
 /** How long a sender should wait before retrying after a failure on our side, in seconds. */
 const RETRY_AFTER_SECONDS = "60";
 
-function reply(status: number, body: Record<string, unknown>) {
-  const headers: Record<string, string> = { ...NO_STORE };
+function reply(status: number, body: Record<string, unknown>, extraHeaders: Record<string, string> = {}) {
+  const headers: Record<string, string> = { ...NO_STORE, ...extraHeaders };
   // Only for a failure that may pass. A 503 means the forms are switched off: retrying will not help.
   if (status === 500) headers["retry-after"] = RETRY_AFTER_SECONDS;
   return Response.json(body, { status, headers });
@@ -171,19 +208,56 @@ function parseBody(raw: string, contentType: string): unknown {
   }
 }
 
-/** The secret forms must send, or why none is accepted. */
-async function expectedSecret(source: FormSource): Promise<{ secret: string } | { refused: "disconnected" | "not-configured" | "error" }> {
+/** The website forms' setting, or the reply refusing every form while it cannot be read or they are switched off. */
+async function formsSetting(
+  source: FormSource,
+  headers: Record<string, string>,
+): Promise<{ saved: Awaited<ReturnType<typeof readFormsSetting>> } | { refused: Response }> {
   let saved;
   try {
     saved = await readFormsSetting();
   } catch (error) {
     console.error(`${source.label} webhook could not read its setting:`, describeError(error));
-    return { refused: "error" };
+    return { refused: reply(500, { status: "error" }, headers) };
   }
-  if (saved?.mode === "off") return { refused: "disconnected" };
-  if (saved?.mode === "secret") return { secret: saved.secret };
-  const secret = process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim();
-  return secret ? { secret } : { refused: "not-configured" };
+  if (saved?.mode === "off") return { refused: reply(503, { status: "disconnected" }, headers) };
+  return { saved };
+}
+
+/** The shared secret in X-Webhook-Secret: the dashboard's, otherwise FLUENT_FORMS_WEBHOOK_SECRET. */
+async function authorizeBySecret(request: Request, source: FormSource): Promise<Authorization> {
+  const setting = await formsSetting(source, {});
+  if ("refused" in setting) return { ok: false, response: setting.refused };
+  const expected = setting.saved?.mode === "secret" ? setting.saved.secret : process.env.FLUENT_FORMS_WEBHOOK_SECRET?.trim() || null;
+  if (expected === null) {
+    console.error(`${source.label} webhook rejected: FLUENT_FORMS_WEBHOOK_SECRET is not set`);
+    return { ok: false, response: reply(503, { status: "not-configured" }) };
+  }
+  const given = request.headers.get("x-webhook-secret")?.trim() ?? "";
+  if (!given || !(await secretMatches(given, expected))) {
+    return { ok: false, response: reply(401, { status: "unauthorized" }) };
+  }
+  return { ok: true, headers: {} };
+}
+
+/** An Origin listed in PRIORITY_FINDER_ORIGINS, with the CORS headers for it. Reads no database. */
+function checkOrigin(request: Request, source: FormSource): Authorization {
+  const origins = allowedOrigins(process.env.PRIORITY_FINDER_ORIGINS);
+  if (origins.length === 0) {
+    console.error(`${source.label} webhook rejected: PRIORITY_FINDER_ORIGINS is not set`);
+    return { ok: false, response: reply(503, { status: "not-configured" }) };
+  }
+  const origin = request.headers.get("origin");
+  if (!origin || !origins.includes(origin)) return { ok: false, response: reply(403, { status: "forbidden" }) };
+  return { ok: true, headers: corsHeaders(origin) };
+}
+
+/** A browser on an allowed origin, while the website forms are switched on. */
+async function authorizeByOrigin(request: Request, source: FormSource): Promise<Authorization> {
+  const allowed = checkOrigin(request, source);
+  if (!allowed.ok) return allowed;
+  const setting = await formsSetting(source, allowed.headers);
+  return "refused" in setting ? { ok: false, response: setting.refused } : allowed;
 }
 
 /** The lead forms, or none when they cannot be read: the entry is still stored, just not as a lead. */
@@ -208,34 +282,37 @@ export function handleCustomHtmlWebhook(request: Request): Promise<Response> {
   return handleFormWebhook(request, CUSTOM_HTML);
 }
 
+export function handlePriorityFinderWebhook(request: Request): Promise<Response> {
+  return handleFormWebhook(request, PRIORITY_FINDER);
+}
+
+/** The browser's preflight before the quiz posts JSON: allowed origins only. */
+export function handlePriorityFinderPreflight(request: Request): Response {
+  const allowed = checkOrigin(request, PRIORITY_FINDER);
+  if (!allowed.ok) return allowed.response;
+  return new Response(null, { status: 204, headers: { ...NO_STORE, ...allowed.headers } });
+}
+
 async function handleFormWebhook(request: Request, source: FormSource): Promise<Response> {
-  const setting = await expectedSecret(source);
-  if ("refused" in setting) {
-    if (setting.refused === "error") return reply(500, { status: "error" });
-    if (setting.refused === "disconnected") return reply(503, { status: "disconnected" });
-    console.error(`${source.label} webhook rejected: FLUENT_FORMS_WEBHOOK_SECRET is not set`);
-    return reply(503, { status: "not-configured" });
-  }
-  const expected = setting.secret;
-  const given = request.headers.get("x-webhook-secret")?.trim() ?? "";
-  if (!given || !(await secretMatches(given, expected))) {
-    return reply(401, { status: "unauthorized" });
-  }
+  const authorization = await source.authorize(request, source);
+  if (!authorization.ok) return authorization.response;
+  const send = (status: number, body: Record<string, unknown>) => reply(status, body, authorization.headers);
 
   const declaredLength = Number(request.headers.get("content-length") ?? 0);
-  if (declaredLength > MAX_BODY_BYTES) return reply(413, { status: "too-large" });
+  if (declaredLength > MAX_BODY_BYTES) return send(413, { status: "too-large" });
   const raw = await readLimited(request, MAX_BODY_BYTES);
-  if (raw === null) return reply(413, { status: "too-large" });
+  if (raw === null) return send(413, { status: "too-large" });
 
   let body: unknown;
   try {
     body = parseBody(raw, request.headers.get("content-type") ?? "");
   } catch {
-    return reply(400, { status: "invalid-body" });
+    return send(400, { status: "invalid-body" });
   }
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return reply(400, { status: "invalid-body" });
+    return send(400, { status: "invalid-body" });
   }
+  if (source.isBot?.(body as Record<string, unknown>)) return send(200, { status: "ok" });
 
   let submission: ParsedSubmission | null | { errors: string[] };
   let payload: Prisma.InputJsonValue;
@@ -248,10 +325,10 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
     form = submission && !("errors" in submission) ? source.formOnPage(body as Record<string, unknown>, submission.pageUrl, siteUrl) : null;
   } catch {
     // Absurdly deep nesting overflows the flattener; no real form sends it.
-    return reply(400, { status: "invalid-body" });
+    return send(400, { status: "invalid-body" });
   }
-  if (!submission) return reply(422, { status: "no-answers" });
-  if ("errors" in submission) return reply(422, { status: "invalid", errors: submission.errors });
+  if (!submission) return send(422, { status: "no-answers" });
+  if ("errors" in submission) return send(422, { status: "invalid", errors: submission.errors });
 
   // The entry id is unique only within one WordPress site, so it is paired with
   // the entry's answers: a staging copy's entry 123 cannot overwrite the live
@@ -281,7 +358,7 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
     // Only a first delivery can become a lead by itself: a resent entry keeps
     // whatever the team decided about it.
     const existing = await db.formSubmission.findUnique({ where: { entryKey }, select: { id: true } });
-    if (existing && !source.refreshOnResend) return reply(200, { status: "duplicate", id: existing.id });
+    if (existing && !source.refreshOnResend) return send(200, { status: "duplicate", id: existing.id });
     const autoLead = source.leadForms && !existing && !submission.spam && isLeadForm(submission.formName, await leadFormsOrNone());
     const newId = crypto.randomUUID();
     const saved = await db.formSubmission.upsert({
@@ -297,7 +374,7 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
       update: source.refreshOnResend ? data : {},
       select: { id: true, isLead: true, teamworkTaskId: true },
     });
-    if (!source.refreshOnResend && saved.id !== newId) return reply(200, { status: "duplicate", id: saved.id });
+    if (!source.refreshOnResend && saved.id !== newId) return send(200, { status: "duplicate", id: saved.id });
     // Only the request that created the row makes the card: a copy of the same
     // webhook arriving at the same moment lands on the update branch instead.
     const makeCard = autoLead && saved.id === newId && saved.isLead && saved.teamworkTaskId === null;
@@ -311,13 +388,13 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
         if (warning) console.error(`${source.label} webhook: a lead form's entry is in Leads, but its Teamwork card was not made or not placed.`);
       });
     }
-    return reply(200, { status: "ok", id: saved.id });
+    return send(200, { status: "ok", id: saved.id });
   } catch (error) {
     // Two copies of one webhook at once: the other request stored it.
-    if (isUniqueViolation(error)) return reply(200, { status: source.refreshOnResend ? "ok" : "duplicate" });
+    if (isUniqueViolation(error)) return send(200, { status: source.refreshOnResend ? "ok" : "duplicate" });
     // No request body in the log: it holds personal details.
     console.error(`${source.label} webhook failed to store a submission:`, describeError(error));
-    return reply(500, { status: "error" });
+    return send(500, { status: "error" });
   } finally {
     await releaseDb(db);
   }

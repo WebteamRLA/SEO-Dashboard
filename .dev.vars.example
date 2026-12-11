@@ -34,6 +34,12 @@ AUTH_BOOTSTRAP_ADMINS=""
 # WebHook feed: POST, JSON, All Fields, to <site>/api/submissions/fluent-forms?form=<Form name>
 # with the header X-Webhook-Secret set to this value. Generate with: openssl rand -hex 32
 FLUENT_FORMS_WEBHOOK_SECRET=""
+# The SaaS Growth Priority Finder quiz posts from the visitor's browser to
+# <site>/api/leads/priority-finder, so it cannot send the secret above. Instead,
+# only these origins may post (comma-separated, exact, no path), e.g.
+#   https://quiz.example.com,http://localhost:5173
+# Unset, the quiz's entries are refused (503).
+PRIORITY_FINDER_ORIGINS=""
 
 
 # Resend (team invite emails). API key from resend.com > API Keys, with sending access.

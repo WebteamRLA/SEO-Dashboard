@@ -112,6 +112,14 @@ replaces `FLUENT_FORMS_WEBHOOK_SECRET` at once. Disconnecting saves an "off" row
 answers 503 until an admin connects again or chooses "Use the server settings". The secret from the
 server settings is never shown on the page; one created there can be shown again to admins.
 
+Elementor Pro Forms (`/api/leads/elementor`) and the website's custom HTML forms (`/api/leads/html`)
+use the same secret. The SaaS Growth Priority Finder quiz is the exception: it posts from the
+visitor's browser to `/api/leads/priority-finder`, which could not keep a secret, so that endpoint
+accepts only the origins in `PRIORITY_FINDER_ORIGINS` (with CORS headers for them), only that one
+form (its name is fixed on the server), and only the quiz's own fields. It still answers 503 while
+the website forms are switched off. All four share one handler (`server/submissions/webhook.ts`):
+only the authorization step differs.
+
 ## Lead state
 
 Leads come from Courtney's Teamwork project "Pipeline - Business Development" (id 761381, override

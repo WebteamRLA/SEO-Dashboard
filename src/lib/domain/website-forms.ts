@@ -8,6 +8,9 @@ export const ELEMENTOR_WEBHOOK_PATH = "/api/leads/elementor";
 /** The address the website's own custom HTML forms post to, from the site's server. */
 export const CUSTOM_HTML_WEBHOOK_PATH = "/api/leads/html";
 
+/** The address the SaaS Growth Priority Finder quiz posts to, from the visitor's browser. */
+export const PRIORITY_FINDER_WEBHOOK_PATH = "/api/leads/priority-finder";
+
 /** Where admins change the website form webhook. */
 export const FORMS_SETTINGS = "/settings/integrations/website-forms";
 
@@ -26,6 +29,7 @@ export const SUBMISSION_SOURCE_LABEL: Record<SubmissionSource, string> = {
   "fluent-forms": "Fluent Forms",
   elementor: "Elementor Forms",
   "custom-html": "Custom Forms",
+  "priority-finder": "Priority Finder",
   other: "Other",
 };
 
@@ -34,6 +38,7 @@ export function submissionSourceOf(entryKey: string): SubmissionSource {
   if (entryKey.startsWith("fluentforms:")) return "fluent-forms";
   if (entryKey.startsWith("elementor:")) return "elementor";
   if (entryKey.startsWith("html:")) return "custom-html";
+  if (entryKey.startsWith("priority-finder:")) return "priority-finder";
   return "other";
 }
 
@@ -44,7 +49,7 @@ export interface ReceivedForm {
   lastAt: string | null;
   /** New entries from it go straight to Leads › First Contact. */
   leadForm: boolean;
-  /** Its webhook address (Fluent Forms or Elementor), or null when unknown. */
+  /** Its webhook address (Fluent Forms, Elementor, custom forms or the Priority Finder), or null when unknown. */
   address: string | null;
 }
 
@@ -100,4 +105,11 @@ export function customHtmlWebhookAddress(site: string | undefined): string | nul
   const base = site?.trim().replace(/\/+$/, "");
   if (!base || !/^https?:\/\//.test(base)) return null;
   return `${base}${CUSTOM_HTML_WEBHOOK_PATH}`;
+}
+
+/** The Priority Finder quiz's address. Only the quiz posts to it, from the origins in PRIORITY_FINDER_ORIGINS. */
+export function priorityFinderWebhookAddress(site: string | undefined): string | null {
+  const base = site?.trim().replace(/\/+$/, "");
+  if (!base || !/^https?:\/\//.test(base)) return null;
+  return `${base}${PRIORITY_FINDER_WEBHOOK_PATH}`;
 }

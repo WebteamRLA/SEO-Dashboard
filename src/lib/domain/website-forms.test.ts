@@ -51,6 +51,7 @@ describe("submissionSourceOf", () => {
     expect(submissionSourceOf("fluentforms:content:abc")).toBe("fluent-forms");
     expect(submissionSourceOf("elementor:content:abc")).toBe("elementor");
     expect(submissionSourceOf("html:3f9c2b1e-8a4d")).toBe("custom-html");
+    expect(submissionSourceOf("priority-finder:3f9c2b1e-8a4d")).toBe("priority-finder");
     expect(submissionSourceOf("htmlish")).toBe("other");
     expect(submissionSourceOf("sheet:42")).toBe("other");
     expect(submissionSourceOf("elementorish")).toBe("other");

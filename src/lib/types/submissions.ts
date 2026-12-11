@@ -7,7 +7,7 @@ export interface SubmissionField {
 }
 
 /** The form plugin that sent an entry. "other" for entries from anywhere else, such as an import. */
-export type SubmissionSource = "fluent-forms" | "elementor" | "custom-html" | "other";
+export type SubmissionSource = "fluent-forms" | "elementor" | "custom-html" | "priority-finder" | "other";
 
 /** One entry from any form on the website: contact, quote, newsletter, and so on. */
 export interface FormSubmission {
