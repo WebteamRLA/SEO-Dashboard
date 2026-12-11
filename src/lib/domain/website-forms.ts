@@ -44,8 +44,6 @@ export interface ReceivedForm {
   lastAt: string | null;
   /** New entries from it go straight to Leads › First Contact. */
   leadForm: boolean;
-  /** A custom HTML form: it can never be a lead form. */
-  customHtml: boolean;
   /** Its webhook address (Fluent Forms or Elementor), or null when unknown. */
   address: string | null;
 }

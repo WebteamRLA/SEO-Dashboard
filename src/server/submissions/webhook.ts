@@ -31,9 +31,9 @@ import { Prisma } from "@/generated/prisma/client";
  *
  * Custom HTML entries carry their own submission id, which alone identifies
  * them: a resend (a retry) is answered "duplicate" and leaves the stored entry
- * as first received. They never become leads by themselves.
+ * as first received.
  *
- * A new, non-spam entry from a plugin's lead form (Settings › Website forms) is stored
+ * A new, non-spam entry from a lead form (Settings › Website forms) is stored
  * as a lead in First Contact, and its Teamwork card is made after the reply, so
  * a slow Teamwork never makes the website's webhook time out. Fluent Forms sends
  * field names, so before that the questions are read from the form's page.
@@ -94,7 +94,7 @@ const CUSTOM_HTML: FormSource = {
   },
   payloadOf: (body) => body,
   formOnPage: () => null,
-  leadForms: false,
+  leadForms: true,
   // The id is validated to be short and plain, so it goes in the key as sent.
   entryKeyOf: (submission) => `html:${submission.entryId}`,
   refreshOnResend: false,

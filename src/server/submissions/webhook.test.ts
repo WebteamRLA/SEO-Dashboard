@@ -355,8 +355,7 @@ describe("Custom HTML webhook", () => {
     upsert = vi.fn(async (call: UpsertArgs) => ({ id: call.create.id as string, isLead: call.create.isLead === true, teamworkTaskId: null }));
     createDb.mockReset();
     createDb.mockReturnValue({ formSubmission: { upsert, findUnique } });
-    // Even a form named as a lead form stays out of Leads and Teamwork.
-    resetLeadForms(["Free Audit Form"]);
+    resetLeadForms();
   });
 
   afterEach(() => {
@@ -386,12 +385,27 @@ describe("Custom HTML webhook", () => {
     });
   });
 
-  it("never makes a lead or a Teamwork card, even for a form named as a lead form", async () => {
+  it("makes no lead or Teamwork card for a form that is not a lead form", async () => {
     await send(BODY);
     expect(args().create).not.toHaveProperty("isLead");
-    expect(readLeadForms).not.toHaveBeenCalled();
     expect(scheduled).toHaveLength(0);
     expect(ensureLeadCard).not.toHaveBeenCalled();
+  });
+
+  it("sends a new entry from a lead form to First Contact, then makes its Teamwork card", async () => {
+    resetLeadForms(["free audit form"]);
+    await send(BODY);
+    expect(args().create).toMatchObject({ isLead: true, leadColumn: "first-contact" });
+    expect(scheduled).toHaveLength(1);
+    await scheduled[0]!();
+    expect(ensureLeadCard).toHaveBeenCalledOnce();
+  });
+
+  it("makes no second card for a retry of a lead form's entry", async () => {
+    resetLeadForms(["Free Audit Form"]);
+    findUnique.mockResolvedValue({ id: "sub-first" });
+    expect(await (await send(BODY)).json()).toEqual({ status: "duplicate", id: "sub-first" });
+    expect(scheduled).toHaveLength(0);
   });
 
   it("answers a resent submission id as a duplicate and leaves the stored entry alone", async () => {

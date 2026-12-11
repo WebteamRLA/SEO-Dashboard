@@ -260,7 +260,7 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         <Panel
           id="forms-setup-custom-html"
           title="Set up a custom HTML form"
-          description="For forms built by hand. Every custom form posts to the same address with the same secret, and names itself in the body. Custom forms show on Submissions but never become leads by themselves."
+          description="For forms built by hand. Every custom form posts to the same address with the same secret, and names itself in the body. Switch a custom form to a lead form above to send its new entries to Leads › First Contact."
         >
           <div className="flex flex-col gap-5">
             {customHtmlAddress ? (

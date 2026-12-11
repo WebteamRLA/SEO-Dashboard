@@ -48,14 +48,13 @@ export async function getFormsSettings(): Promise<FormsSettings> {
     const customHtmlCount = new Map(customHtmlGroups.map((group) => [group.formName, group._count._all]));
     const received: ReceivedForm[] = groups
       .filter((group) => group._max.submittedAt)
+      // A name every entry of which came from a custom form gets the custom forms' address.
       .map((group) => ({ group, customHtml: customHtmlCount.get(group.formName) === group._count._all }))
-      // Only a name every entry of which came from a custom form: a plugin form of the same name can still be a lead form.
       .map(({ group, customHtml }) => ({
         name: group.formName,
         entries: group._count._all,
         lastAt: group._max.submittedAt!.toISOString(),
-        leadForm: !customHtml && isLeadForm(group.formName, leadForms),
-        customHtml,
+        leadForm: isLeadForm(group.formName, leadForms),
         // Elementor and custom forms send the form's name themselves; Fluent Forms is named by ?form=.
         address: customHtml
           ? customHtmlWebhookAddress(site)
@@ -67,7 +66,7 @@ export async function getFormsSettings(): Promise<FormsSettings> {
     const seen = new Set(received.map((form) => formNameKey(form.name)));
     const waiting: ReceivedForm[] = leadForms
       .filter((name) => !seen.has(formNameKey(name)))
-      .map((name) => ({ name, entries: 0, lastAt: null, leadForm: true, customHtml: false, address: null }));
+      .map((name) => ({ name, entries: 0, lastAt: null, leadForm: true, address: null }));
     const forms = [...received, ...waiting];
     return {
       canManage: user.role === "admin",
