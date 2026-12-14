@@ -52,6 +52,21 @@ export function CopyField({ label, value, secret = false }: { label: string; val
   );
 }
 
+/** A block of code to paste somewhere else, with a button that copies all of it. */
+export function CopyCode({ label, code }: { label: string; code: string }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] font-medium text-ink">{label}</span>
+        <Button type="button" variant="outline" size="sm" onClick={() => copyText(code, label)}>
+          Copy
+        </Button>
+      </div>
+      <pre className="max-h-[420px] overflow-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-5 text-ink">{code}</pre>
+    </div>
+  );
+}
+
 /** The webhook address for one form: the form's name goes in ?form=, as Fluent Forms does not send it. */
 export function WebhookAddress({ base }: { base: string }) {
   const [formName, setFormName] = useState("");

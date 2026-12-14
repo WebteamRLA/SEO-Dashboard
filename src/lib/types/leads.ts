@@ -1,5 +1,5 @@
 import type { ISODate, ISODateTime } from "./common";
-import type { SubmissionField } from "./submissions";
+import type { SubmissionField, VisitSource } from "./submissions";
 
 export const PIPELINE_STAGES = [
   "new",
@@ -68,6 +68,8 @@ export interface LeadAttribution {
   campaign: string | null;
   landingPage: string | null;
   referrer: string | null;
+  /** How they reached the website, detected by the website itself. Website-form leads only. */
+  visit?: VisitSource | null;
 }
 
 /** Money received for a won lead, in USD. */

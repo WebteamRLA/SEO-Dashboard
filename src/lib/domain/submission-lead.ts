@@ -1,4 +1,4 @@
-import type { FormSubmission, Lead, LeadSource, SubmissionField } from "@/lib/types";
+import type { FormSubmission, Lead, LeadAttribution, LeadSource, SubmissionField, VisitSource } from "@/lib/types";
 import { leadColumn } from "./lead-columns";
 import { websiteName } from "./website-name";
 
@@ -53,6 +53,25 @@ function companyAnswer(fields: readonly SubmissionField[]): string | null {
   return website ? websiteName(website) : null;
 }
 
+/**
+ * The lead's channel: the person's own answer when it names one, otherwise
+ * where the website saw their first visit come from. The tracking details are
+ * the first visit's, as that is how they found RLA.
+ */
+export function attributionOf(heardFrom: string | null, visit: VisitSource | null): LeadAttribution {
+  const answered = sourceForAnswer(heardFrom);
+  const first = visit?.first ?? null;
+  return {
+    source: answered !== "Unknown" || !first ? answered : first.group,
+    heardFrom,
+    medium: first?.utmMedium ?? null,
+    campaign: first?.utmCampaign ?? null,
+    landingPage: first?.landingPage ?? null,
+    referrer: first?.referrer ?? null,
+    visit,
+  };
+}
+
 export function submissionToLead(submission: FormSubmission): Lead {
   const heardFrom = heardFromAnswer(submission.fields);
   const company = companyAnswer(submission.fields);
@@ -68,14 +87,7 @@ export function submissionToLead(submission: FormSubmission): Lead {
     formName: submission.formName,
     pageUrl: submission.pageUrl,
     submittedAt: submission.submittedAt,
-    attribution: {
-      source: sourceForAnswer(heardFrom),
-      heardFrom,
-      medium: null,
-      campaign: null,
-      landingPage: null,
-      referrer: null,
-    },
+    attribution: attributionOf(heardFrom, submission.visitSource ?? null),
     stage: submission.spam ? "spam" : column.stage,
     dealValue: null,
     pipelineNote: null,

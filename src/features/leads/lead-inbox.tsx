@@ -19,6 +19,7 @@ import { LEAD_COLUMNS, leadColumn } from "@/lib/domain/lead-columns";
 import { ACTIVE_FILTER_CLASS, ClearFiltersButton, ColumnPill, LeadViewSwitch, plural, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
+import { describeVisitSource } from "@/lib/domain/visit-source";
 
 const SOURCE_OPTIONS = LEAD_SOURCES.map((source) => ({ value: source, label: source }));
 const STAGE_OPTIONS = LEAD_COLUMNS.map((column) => ({ value: column.id, label: column.name }));
@@ -65,6 +66,10 @@ const COLUMNS: Column<Lead>[] = [
           {lead.attribution.heardFrom ? (
             <span className="max-w-[200px] truncate text-xs text-ink-quiet" title={lead.attribution.heardFrom}>
               Heard from {lead.attribution.heardFrom}
+            </span>
+          ) : lead.attribution.visit ? (
+            <span className="max-w-[200px] truncate text-xs text-ink-quiet" title={describeVisitSource(lead.attribution.visit)}>
+              Detected: {describeVisitSource(lead.attribution.visit)}
             </span>
           ) : null}
         </div>

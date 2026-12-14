@@ -5,6 +5,7 @@ import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import {
   AddLeadForm,
+  CopyCode,
   CopyField,
   DisconnectForms,
   FormsSecret,
@@ -13,6 +14,7 @@ import {
   WebhookAddress,
 } from "@/features/settings/forms-connection-controls";
 import type { FormsSettings } from "@/lib/data/forms-connection";
+import { visitSourcePlugin } from "@/lib/domain/visit-source-snippet";
 import { formatDate } from "@/lib/format";
 import type { StatusTone } from "@/lib/types";
 
@@ -196,6 +198,8 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         </div>
       </Panel>
 
+      {canManage ? <VisitSourceSetup dashboardAddress={elementorAddress ?? webhookAddress ?? customHtmlAddress} /> : null}
+
       {canManage ? (
         <Panel id="forms-setup" title="Set up a form in Fluent Forms" description="For a new form, or to check one. Every form uses the same secret.">
           <div className="flex flex-col gap-5">
@@ -296,5 +300,57 @@ export function FormsConnectionPage({ settings }: { settings: FormsSettings }) {
         </Panel>
       ) : null}
     </div>
+  );
+}
+
+/** Settings for detecting where each visitor came from: one snippet on the website, for every form. */
+function VisitSourceSetup({ dashboardAddress }: { dashboardAddress: string | null }) {
+  return (
+    <Panel
+      id="visit-source-setup"
+      title="Detect where visitors come from"
+      description="One snippet on the website remembers how each visitor arrived (Google Search, ChatGPT, Claude, Perplexity, LinkedIn, Facebook, Clutch, an ad, an email…) and sends it with every form entry. No form needs a new field. Submissions and Leads then show it under “Came from”."
+    >
+      <div className="flex flex-col gap-5">
+        <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+          <li>
+            In WordPress, open Snippets › Add New, choose a PHP snippet, and paste the code below. Set it to {code("Run snippet everywhere")}, then
+            save and activate it. Or save it as {code("wp-content/mu-plugins/rla-visit-source.php")} after a line {code("<?php")}.
+          </li>
+          <li>
+            If a caching or optimisation plugin delays or combines scripts, leave this one out of it: the script is small and must run on the first page a
+            visitor sees.
+          </li>
+          <li>
+            Open the website from a link such as {code("/?utm_source=test&utm_medium=check")} in a private window, send a test entry with a Fluent Forms
+            form and with an Elementor form, and check that each shows &ldquo;test&rdquo; under Came from on Submissions.
+          </li>
+        </ol>
+        <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] leading-6 text-ink-body">
+          <li>
+            It keeps two visits in a first-party cookie for 90 days: the visitor&rsquo;s <strong className="font-medium text-ink">first</strong> visit, which is
+            how they found RLA, and the <strong className="font-medium text-ink">latest</strong> visit that came from somewhere. It holds no name, email or IP
+            address. Safari keeps a cookie set by a script for only 7 days, so the website also sends it from the server, at most once a day per
+            visitor, with a small {code("rla_visit_source_kept")} cookie that marks the day. If the website asks visitors to consent to analytics
+            cookies, list both there.
+          </li>
+          <li>
+            It makes Fluent Forms send its webhooks while the visitor submits, as Elementor does, instead of in the background a moment later. A form then
+            waits for the dashboard&rsquo;s reply, usually well under a second.
+          </li>
+          <li>
+            Entries sent before the snippet is installed, resent from wp-admin, or from the Priority Finder quiz (which runs on its own site) show &ldquo;Not
+            detected&rdquo;, as do visitors whose browser refuses cookies.
+          </li>
+        </ul>
+        {dashboardAddress ? (
+          <CopyCode label="Website snippet (PHP)" code={visitSourcePlugin(dashboardAddress)} />
+        ) : (
+          <p className="rounded-lg bg-tone-warning-bg px-4 py-3 text-[13px] text-ink-body">
+            The dashboard&rsquo;s own address (BETTER_AUTH_URL) is not set, so the snippet cannot be shown.
+          </p>
+        )}
+      </div>
+    </Panel>
   );
 }
