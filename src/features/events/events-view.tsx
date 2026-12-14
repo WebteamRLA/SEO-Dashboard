@@ -18,6 +18,7 @@ import { SourceIssueCard } from "@/features/traffic/source-issue-card";
 import { windowNote } from "@/features/traffic/trend";
 import { visitsTrend } from "@/features/traffic/visits-trend";
 import { ToolbarTextButton } from "@/features/leads/lead-ui";
+import { trafficSegmentLabel, trafficSegmentPhrase, type TrafficSegment } from "@/lib/traffic-segment";
 
 const BY_UNIT: Record<BucketUnit, string> = { day: "By day", week: "By week", month: "By month" };
 /** Pages shown; the full list is in GA4. */
@@ -109,16 +110,18 @@ const PAGE_COLUMNS: Column<KeyEventPage>[] = [
 /**
  * What visitors did on the site, from GA4: form submissions (GA4 key events)
  * first, then every other event the site sends. Follows the topbar period,
- * compared with the period before.
+ * compared with the period before, and the topbar traffic filter.
  */
 export function EventsView({
   range,
   window,
   events,
+  segment,
 }: {
   range: DateRange;
   window: ReportWindow | null;
   events: SourceResult<EventsData>;
+  segment: TrafficSegment;
 }) {
   const [showAutomatic, setShowAutomatic] = useState(false);
   const data = events.status === "ok" ? events.data : null;
@@ -133,6 +136,8 @@ export function EventsView({
   }
 
   const { keyEventTotals, daily, pages } = data;
+  const fromSegment = trafficSegmentPhrase(segment);
+  const segmentNote = segment === "all" ? "" : ` · ${trafficSegmentLabel(segment)} only`;
   const byName = new Map(data.events.map((event) => [event.name, event]));
   const hasPrior = data.events.some((event) => event.previous.count > 0);
   const tile = (name: string) => {
@@ -165,9 +170,9 @@ export function EventsView({
         <MetricCard label="Video plays" {...tile("video_start")} />
       </MetricGrid>
 
-      <Panel title="Form submissions over time" description={`${BY_UNIT[unit]} · ${windowNote(window)}`}>
+      <Panel title="Form submissions over time" description={`${BY_UNIT[unit]} · ${windowNote(window)}${segmentNote}`}>
         {columns.every((column) => column.visits === 0) ? (
-          <p className="py-6 text-[13px] text-ink-quiet">No form submissions in this period.</p>
+          <p className="py-6 text-[13px] text-ink-quiet">No form submissions{fromSegment} in this period.</p>
         ) : (
           <ColumnChart
             height={170}
@@ -187,7 +192,7 @@ export function EventsView({
           }
         >
           {formEvents.length === 0 ? (
-            <p className="py-6 text-[13px] text-ink-quiet">No form submissions in this period.</p>
+            <p className="py-6 text-[13px] text-ink-quiet">No form submissions{fromSegment} in this period.</p>
           ) : (
             <RankedBars
               label="Form submissions by type"
@@ -202,7 +207,7 @@ export function EventsView({
             />
           )}
         </Panel>
-        <Panel flush title="Pages that led to form submissions" description="The first page people saw on visits that ended in a form">
+        <Panel flush title="Pages that led to form submissions" description={`The first page people saw on visits${fromSegment} that ended in a form`}>
           <DataTable
             bare
             caption="Landing pages by form submissions"
@@ -210,7 +215,7 @@ export function EventsView({
             rows={pages.slice(0, TOP_PAGES)}
             getRowId={(row) => row.path}
             pageSize={TOP_PAGES}
-            emptyTitle="No form submissions in this period"
+            emptyTitle={`No form submissions${fromSegment} in this period`}
             emptyDescription="Pick a longer period at the top."
           />
         </Panel>
@@ -220,7 +225,7 @@ export function EventsView({
         flush
         id="all-events"
         title="All events"
-        description="Everything the site reports to GA4 in this period, most frequent first"
+        description={`Everything the site reports to GA4 in this period${fromSegment}, most frequent first`}
         actions={
           automaticCount > 0 ? (
             <ToolbarTextButton onClick={() => setShowAutomatic((value) => !value)}>
@@ -237,7 +242,7 @@ export function EventsView({
           getRowId={(event) => event.name}
           defaultSort={{ columnId: "count", direction: "desc" }}
           pageSize={25}
-          emptyTitle="No events in this period"
+          emptyTitle={`No events${fromSegment} in this period`}
           emptyDescription="Pick a longer period at the top."
         />
       </Panel>

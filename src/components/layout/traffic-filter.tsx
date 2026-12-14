@@ -1,0 +1,71 @@
+"use client";
+
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useTransition } from "react";
+import { ChevronDown, Filter } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  parseTrafficSegment,
+  TRAFFIC_PARAM,
+  TRAFFIC_SEGMENTS,
+  trafficSegmentLabel,
+  type TrafficSegment,
+} from "@/lib/traffic-segment";
+
+/**
+ * Which visits the page counts: all traffic, organic search, direct or paid.
+ * The URL holds it (`?traffic=organic`); all traffic leaves it out. The period
+ * filter keeps it, since it copies every other search param.
+ */
+export function TrafficFilter() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [isPending, startTransition] = useTransition();
+  const segment = parseTrafficSegment(searchParams.get(TRAFFIC_PARAM) ?? undefined);
+  const label = trafficSegmentLabel(segment);
+
+  function choose(next: string) {
+    const params = new URLSearchParams(searchParams);
+    const value = parseTrafficSegment(next);
+    if (value === "all") params.delete(TRAFFIC_PARAM);
+    else params.set(TRAFFIC_PARAM, value);
+    const query = params.toString();
+    startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          aria-busy={isPending}
+          aria-label={`Traffic: ${label}`}
+          className="h-[38px] gap-2 px-3 text-sm font-normal text-ink"
+        >
+          <Filter className="size-4 text-ink-quiet" aria-hidden />
+          <span className="truncate font-medium">{label}</span>
+          <ChevronDown className="size-3.5 text-ink-quiet" aria-hidden />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-48">
+        <DropdownMenuLabel className="text-[11px] font-semibold tracking-wide text-ink-quiet uppercase">Traffic</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={segment} onValueChange={choose}>
+          {TRAFFIC_SEGMENTS.map((entry) => (
+            <DropdownMenuRadioItem key={entry.id} value={entry.id satisfies TrafficSegment} className="h-9 px-2">
+              {entry.label}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import type { AppNotification, ISODate, NotificationKind } from "@/lib/types";
 import { markNotificationsSeen } from "@/server/notifications/actions";
 import { DateRangeFilter } from "./date-range-filter";
+import { TrafficFilter } from "./traffic-filter";
 
 function Breadcrumb() {
   const pathname = usePathname();
@@ -189,6 +190,7 @@ export function Topbar({
   const pathname = usePathname();
   const active = findActiveNav(pathname);
   const periodScoped = active?.item.periodScoped === true && active.item.href === pathname;
+  const trafficScoped = active?.item.trafficScoped === true && active.item.href === pathname;
 
   return (
     <header className="sticky top-0 z-30 flex min-h-16 shrink-0 items-center gap-2.5 border-b border-border bg-card px-4 py-3 sm:px-6 lg:px-8 print:hidden">
@@ -202,6 +204,7 @@ export function Topbar({
         <Suspense fallback={<BellButton unread={0} disabled />}>
           <Notifications feed={notifications} />
         </Suspense>
+        {trafficScoped ? <TrafficFilter /> : null}
         {periodScoped ? <DateRangeFilter today={today} /> : null}
       </div>
     </header>

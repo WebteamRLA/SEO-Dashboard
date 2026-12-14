@@ -19,6 +19,24 @@ describe("eventsRequest", () => {
     expect(requests[0]?.dateRanges).toHaveLength(2);
     expect(requests[2]?.metricFilter).toBeDefined();
   });
+
+  it("counts all traffic unless a segment is chosen", () => {
+    const { requests } = eventsRequest(WINDOW);
+    expect(requests[0]).not.toHaveProperty("dimensionFilter");
+    expect(JSON.stringify(requests)).not.toContain("sessionDefaultChannelGroup");
+  });
+
+  it("limits every report to the chosen segment's channels, keeping the Google Ads filter", () => {
+    const { requests } = eventsRequest(WINDOW, "paid");
+    for (const request of requests) {
+      expect(JSON.stringify(request.dimensionFilter)).toContain("sessionDefaultChannelGroup");
+      expect(JSON.stringify(request.dimensionFilter)).toContain("Paid Search");
+    }
+    expect(requests[1]?.dimensionFilter).toHaveProperty("andGroup");
+    expect(JSON.stringify(requests[2]?.dimensionFilter)).toContain("ads_conversion_");
+    expect(JSON.stringify(eventsRequest(WINDOW, "organic").requests[0]?.dimensionFilter)).toContain('"Organic Search"');
+    expect(JSON.stringify(eventsRequest(WINDOW, "direct").requests[0]?.dimensionFilter)).toContain('"Direct"');
+  });
 });
 
 describe("parseEvents", () => {

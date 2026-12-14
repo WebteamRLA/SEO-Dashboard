@@ -1,4 +1,5 @@
 import type { ISODate } from "@/lib/types";
+import { trafficSegmentChannels, type TrafficSegment } from "@/lib/traffic-segment";
 import type { Comparison, ReportWindow } from "./reports";
 
 /**
@@ -73,6 +74,22 @@ const notAdsCopy = {
   },
 };
 
+type Ga4Filter = Record<string, unknown>;
+
+/** GA4 filter keeping the visits in a traffic segment, or null for all traffic. */
+function segmentFilter(segment: TrafficSegment): Ga4Filter | null {
+  const channels = trafficSegmentChannels(segment);
+  if (!channels) return null;
+  return { filter: { fieldName: "sessionDefaultChannelGroup", inListFilter: { values: [...channels] } } };
+}
+
+/** Every given filter must hold; undefined when there is none. */
+function allOf(...filters: (Ga4Filter | null)[]): Ga4Filter | undefined {
+  const kept = filters.filter((filter): filter is Ga4Filter => filter !== null);
+  if (kept.length === 0) return undefined;
+  return kept.length === 1 ? kept[0] : { andGroup: { expressions: kept } };
+}
+
 /** GA4 sends these on every visit by itself; they say nothing about what people did. */
 export const AUTOMATIC_EVENTS = new Set(["page_view", "session_start", "first_visit", "user_engagement"]);
 
@@ -119,29 +136,33 @@ function ranges(window: ReportWindow) {
  * 1. key events per day, current period;
  * 2. landing pages by key events, current period.
  * 1 and 2 leave out the Google Ads copies, so each submission counts once.
+ * A traffic segment other than "all" limits all three to visits from its channels.
  */
-export function eventsRequest(window: ReportWindow) {
+export function eventsRequest(window: ReportWindow, segment: TrafficSegment = "all") {
   const current = [{ startDate: window.current.from, endDate: window.current.to }];
+  const bySegment = segmentFilter(segment);
+  const forms = allOf(notAdsCopy, bySegment);
   return {
     requests: [
       {
         dateRanges: ranges(window),
         dimensions: [{ name: "eventName" }],
         metrics: [{ name: "eventCount" }, { name: "totalUsers" }, { name: "keyEvents" }],
+        ...(bySegment ? { dimensionFilter: bySegment } : {}),
         limit: 200,
       },
       {
         dateRanges: current,
         dimensions: [{ name: "date" }],
         metrics: [{ name: "keyEvents" }],
-        dimensionFilter: notAdsCopy,
+        dimensionFilter: forms,
         limit: 400,
       },
       {
         dateRanges: current,
         dimensions: [{ name: "landingPage" }],
         metrics: [{ name: "keyEvents" }],
-        dimensionFilter: notAdsCopy,
+        dimensionFilter: forms,
         metricFilter: { filter: { fieldName: "keyEvents", numericFilter: { operation: "GREATER_THAN", value: { int64Value: "0" } } } },
         orderBys: [{ metric: { metricName: "keyEvents" }, desc: true }],
         limit: 25,

@@ -27,6 +27,8 @@ export interface NavItem {
   phase?: Phase;
   /** The topbar date range filter applies to this page. */
   periodScoped?: boolean;
+  /** The topbar traffic filter (all, organic, direct, paid) applies to this page. */
+  trafficScoped?: boolean;
 }
 
 /** The sidebar sections. The footer section is pinned to the bottom of the sidebar. */
@@ -90,7 +92,7 @@ export const NAVIGATION: NavGroup[] = [
     icon: MousePointerClick,
     section: "performance",
     // What visitors did on the site, from GA4: form submissions, clicks, video plays.
-    items: [{ label: "Events", href: "/events", periodScoped: true }],
+    items: [{ label: "Events", href: "/events", periodScoped: true, trafficScoped: true }],
   },
   {
     id: "conversion",
@@ -124,7 +126,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Revenue",
     icon: CircleDollarSign,
     section: "outcomes",
-    items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true }],
+    items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true, trafficScoped: true }],
   },
   {
     id: "site-health",

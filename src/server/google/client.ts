@@ -36,6 +36,7 @@ import {
 } from "./reports";
 import { parseTrafficOverview, trafficOverviewRequests, type TrafficOverview } from "./traffic-overview";
 import { eventListRequest, eventsRequest, parseEvents, type EventsData } from "./events";
+import type { TrafficSegment } from "@/lib/traffic-segment";
 import { aiVisitsRequest, parseAiVisits, type AiVisits } from "./ai-visits";
 
 export class GoogleRequestError extends Error {
@@ -216,12 +217,12 @@ export async function fetchTrafficOverview(window: ReportWindow): Promise<Traffi
   });
 }
 
-/** Every event the site sent, key events by day and the pages that led to them, in one GA4 batch call. */
-export async function fetchEvents(window: ReportWindow): Promise<EventsData> {
+/** Every event the site sent, key events by day and the pages that led to them, in one GA4 batch call, for one traffic segment. */
+export async function fetchEvents(window: ReportWindow, segment: TrafficSegment = "all"): Promise<EventsData> {
   const ga4 = await analyticsAccess();
   const property = ga4.property;
-  return cached(`ga4-events|${property}|${window.current.from}|${window.current.to}`, async () =>
-    parseEvents(await post("Google Analytics", ga4BatchUrl(property), eventsRequest(window), ga4)),
+  return cached(`ga4-events|${property}|${window.current.from}|${window.current.to}|${segment}`, async () =>
+    parseEvents(await post("Google Analytics", ga4BatchUrl(property), eventsRequest(window, segment), ga4)),
   );
 }
 

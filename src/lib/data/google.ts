@@ -2,6 +2,7 @@ import "server-only";
 import { requireSessionUser } from "@/server/auth/session";
 import type { DateRange } from "@/lib/date-range";
 import type { ISODate } from "@/lib/types";
+import type { TrafficSegment } from "@/lib/traffic-segment";
 import {
   fetchBehavior,
   fetchEvents,
@@ -171,15 +172,19 @@ export async function getTrafficOverview(
   return { window, overview: await load(() => fetchTrafficOverview(window)) };
 }
 
-/** GA4 events (form submissions, clicks, video plays...) for the Events page, against the period before. */
+/**
+ * GA4 events (form submissions, clicks, video plays...) for the Events page,
+ * against the period before, from visits in one traffic segment.
+ */
 export async function getEvents(
   range: DateRange,
   today: ISODate,
+  segment: TrafficSegment = "all",
 ): Promise<{ window: ReportWindow | null; events: SourceResult<EventsData> }> {
   await requireSessionUser();
   const window = reportWindow(range, today);
   if (!window) return { window, events: EMPTY };
-  return { window, events: await load(() => fetchEvents(window)) };
+  return { window, events: await load(() => fetchEvents(window, segment)) };
 }
 
 /** Just the events the site sent in the period, for Settings › Conversion. */
