@@ -25,9 +25,6 @@ const SESSIONS: ChartSeries[] = [
 
 const ORGANIC = "Organic Search";
 
-/** Named sources shown as bars; the table lists every one. */
-const TOP_SOURCES = 12;
-
 function changeCell(current: number, previous: number): string {
   const change = percentChange(current, previous);
   if (change === null) return current === 0 ? "—" : "New";
@@ -93,18 +90,6 @@ export function VisitorsView({
     otherSessions: Math.max(point.sessions - point.organicSessions, 0),
   }));
   const unit = trend[0]?.unit === "month" ? "Month" : "Day";
-  const sources = breakdown.sources.filter((row) => row.sessions > 0 || row.previousSessions > 0);
-  const sourceTotal = sources.reduce((sum, row) => sum + row.sessions, 0);
-  const sourceRows = sources
-    .filter((row) => row.sessions > 0)
-    .slice(0, TOP_SOURCES)
-    .map((row) => ({
-      label: row.name,
-      value: row.sessions,
-      display: formatNumber(row.sessions),
-      secondary: sourceTotal > 0 ? `${Math.round((row.sessions / sourceTotal) * 100)}%` : undefined,
-      muted: row.group !== "AI Search" && row.group !== ORGANIC,
-    }));
 
   return (
     <>
@@ -240,36 +225,6 @@ export function VisitorsView({
           />
         </Panel>
       </div>
-
-      {sources.length > 0 ? (
-        <TrendPanel
-          title="Where visitors come from, by website and app"
-          description="Visits in this period by source: search engines, AI tools, social networks, directories like Clutch, and other websites. Search and AI tools are highlighted."
-          table={{
-            columns: ["Source", "Channel", "Visits", "Previous period", "Change"],
-            rows: sources.map((row) => ({
-              key: `${row.name}-${row.group}`,
-              cells: [
-                row.name,
-                row.group,
-                formatNumber(row.sessions),
-                formatNumber(row.previousSessions),
-                changeCell(row.sessions, row.previousSessions),
-              ],
-            })),
-          }}
-        >
-          {sourceRows.length > 0 ? (
-            <RankedBars rows={sourceRows} label="Visits by source" labelWidth={150} />
-          ) : (
-            <p className="py-2 text-[13px] text-ink-quiet">No visits in this period.</p>
-          )}
-          <p className="mt-3 text-xs text-ink-quiet">
-            Google&rsquo;s AI Overviews and AI Mode send visitors as ordinary Google Search visits, so they count under Google Search.
-            {sources.length > TOP_SOURCES ? ` The table lists all ${sources.length} sources.` : ""}
-          </p>
-        </TrendPanel>
-      ) : null}
     </>
   );
 }

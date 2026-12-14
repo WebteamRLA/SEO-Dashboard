@@ -43,7 +43,7 @@ interface UpsertArgs {
 }
 
 type Saved = { id: string; isLead: boolean; teamworkTaskId: number | null };
-const findUnique = vi.fn<() => Promise<{ id: string; payload?: unknown } | null>>();
+const findUnique = vi.fn<() => Promise<{ id: string } | null>>();
 
 function resetLeadForms(forms: string[] = []) {
   readLeadForms.mockReset();
@@ -132,26 +132,6 @@ describe("Fluent Forms webhook", () => {
     expect((await post("x".repeat(100_001), { "content-type": "text/plain" })).status).toBe(413);
   });
 
-  it("stores the visitor's source with the entry, never as an answer, and keeps the entry's key", async () => {
-    const visit = JSON.stringify({ v: 1, first: { ref: "chatgpt.com", page: "/" }, last: { ref: "chatgpt.com", page: "/" } });
-    await post(ENTRY);
-    await post(JSON.stringify({ ...JSON.parse(ENTRY), rla_visit_source: visit }));
-    const [plain, tracked] = upsert.mock.calls.map((call) => call[0] as UpsertArgs);
-    expect(tracked!.where.entryKey).toBe(plain!.where.entryKey);
-    expect(tracked!.create.payload).toMatchObject({ rla_visit_source: visit });
-    expect(JSON.stringify(tracked!.create.fields)).not.toContain("chatgpt");
-  });
-
-  it("keeps the first delivery's visit source when an entry is resent", async () => {
-    findUnique.mockResolvedValue({ id: "sub-1", payload: { email: "ada@example.com", rla_visit_source: "first" } });
-    await post(JSON.stringify({ ...JSON.parse(ENTRY), rla_visit_source: "admin" }));
-    expect((upsert.mock.calls[0]?.[0] as UpsertArgs).update.payload).toMatchObject({ rla_visit_source: "first" });
-    upsert.mockClear();
-    findUnique.mockResolvedValue({ id: "sub-1", payload: { email: "ada@example.com" } });
-    await post(JSON.stringify({ ...JSON.parse(ENTRY), rla_visit_source: "late" }));
-    expect((upsert.mock.calls[0]?.[0] as UpsertArgs).update.payload).toMatchObject({ rla_visit_source: "late" });
-  });
-
   it("answers 500 without the body in the log when the database fails", async () => {
     upsert.mockRejectedValueOnce(new Error("db down"));
     const response = await post(ENTRY);
@@ -221,24 +201,6 @@ describe("Elementor webhook", () => {
       pageUrl: "https://rightleftagency.com/contact/",
     });
     expect(JSON.stringify(args.create.payload)).not.toContain("192.0.2.10");
-  });
-
-  it("reads the visitor's source the website adds to the body, and keeps it out of the answers", async () => {
-    const visit = JSON.stringify({ v: 1, first: { ref: "clutch.co", page: "/" }, last: { ref: "clutch.co", page: "/" } });
-    const response = await handleElementorWebhook(
-      new Request(ELEMENTOR_URL, {
-        method: "POST",
-        body: `${BODY}&rla_visit_source=${encodeURIComponent(visit)}`,
-        headers: { "content-type": "application/x-www-form-urlencoded", "x-webhook-secret": SECRET },
-      }),
-    );
-    expect(response.status).toBe(200);
-    const args = upsert.mock.calls[0]?.[0] as UpsertArgs;
-    expect(args.create.payload).toMatchObject({ rla_visit_source: visit });
-    expect(args.create.fields).toEqual([
-      { label: "Name", value: "Ada Example" },
-      { label: "Email", value: "ada@example.com" },
-    ]);
   });
 
   it("uses the same secret as Fluent Forms", async () => {

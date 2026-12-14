@@ -11,7 +11,6 @@ import { formatDateTime } from "@/lib/format";
 import type { Lead, SubmissionField } from "@/lib/types";
 import { MoveLeadMenu, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
-import { visitSourceItems } from "./visit-source-items";
 
 export function Fields({ items }: { items: readonly { label: string; value: ReactNode }[] }) {
   return (
@@ -180,7 +179,6 @@ export function LeadDetail({ leadId }: { leadId: string }) {
                     ? `${lead.submission.taggedBy}${lead.submission.taggedAt ? ` · ${formatDateTime(lead.submission.taggedAt)}` : ""}`
                     : null,
                 },
-                ...(lead.origin === "website-form" ? visitSourceItems(lead.attribution.visit) : []),
               ]}
             />
           </Panel>

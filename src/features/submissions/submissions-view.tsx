@@ -27,7 +27,6 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { SUBMISSION_SOURCE_LABEL } from "@/lib/domain/website-forms";
 import type { FormSubmission, SubmissionSource } from "@/lib/types";
 import { emailLink, Fields, websiteLink } from "@/features/leads/lead-detail";
-import { visitSourceItems } from "@/features/leads/visit-source-items";
 import { ACTIVE_FILTER_CLASS, ClearFiltersButton, plural, ToolbarTextButton } from "@/features/leads/lead-ui";
 import { deleteSubmission, setSubmissionStatus, type SubmissionStatus } from "@/server/submissions/actions";
 import { cn } from "@/lib/utils";
@@ -249,14 +248,6 @@ function pagePath(url: string | null): string | null {
   }
 }
 
-/** Where the person first came from, as the website detected it; null before the website sent it. */
-function cameFrom(submission: FormSubmission): string | null {
-  return submission.visitSource?.first.name ?? null;
-}
-
-/** The "Came from" filter's value for an entry the website could not say for. */
-const NOT_DETECTED = "__not-detected";
-
 function matches(submission: FormSubmission, query: string): boolean {
   if (!query) return true;
   const haystack = [submission.name, submission.email, submission.phone, submission.message, submission.formName]
@@ -309,23 +300,6 @@ function columns(
           {submission.message ?? "—"}
         </span>
       ),
-    },
-    {
-      id: "came-from",
-      header: "Came from",
-      hideBelow: "md",
-      sortValue: (submission) => cameFrom(submission) ?? "",
-      cell: (submission) => {
-        const visit = submission.visitSource;
-        if (!visit) return <span className="text-ink-quiet">—</span>;
-        const latest = visit.last.name !== visit.first.name ? visit.last.name : null;
-        return (
-          <div className="flex max-w-[180px] flex-col leading-[1.35]">
-            <span className="truncate text-ink-body">{visit.first.name}</span>
-            {latest ? <span className="truncate text-xs text-ink-quiet">Latest: {latest}</span> : null}
-          </div>
-        );
-      },
     },
     {
       id: "page",
@@ -384,7 +358,6 @@ export function SubmissionsView({
   const [form, setForm] = useState(ALL);
   const [source, setSource] = useState(ALL);
   const [leadFilter, setLeadFilter] = useState(ALL);
-  const [origin, setOrigin] = useState(ALL);
   const tagging = useSubmissionStatus();
   const [showSpam, setShowSpam] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -430,25 +403,6 @@ export function SubmissionsView({
       .map(([label, value]) => ({ label, value }));
   }, [genuine]);
 
-  // Where the people came from, most entries first; entries the website could not say for are left out of the chart.
-  const byOrigin = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const submission of genuine) {
-      const name = cameFrom(submission);
-      if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
-    return [...counts]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([label, value]) => ({ label, value }));
-  }, [genuine]);
-  const undetected = genuine.filter((submission) => !submission.visitSource).length;
-
-  const originOptions = useMemo(() => {
-    const names = [...new Set(submissions.map(cameFrom).filter((name): name is string => name !== null))].sort((a, b) => a.localeCompare(b));
-    const options = names.map((name) => ({ value: name, label: name }));
-    return submissions.some((submission) => !submission.visitSource) ? [...options, { value: NOT_DETECTED, label: "Not detected" }] : options;
-  }, [submissions]);
-
   const query = search.trim().toLowerCase();
   const rows = useMemo(
     () =>
@@ -456,21 +410,19 @@ export function SubmissionsView({
         (submission) =>
           (form === ALL || submission.formName === form) &&
           (source === ALL || submission.source === source) &&
-          (origin === ALL || (cameFrom(submission) ?? NOT_DETECTED) === origin) &&
           (leadFilter === ALL || tagging.statusOf(submission) === leadFilter) &&
           matches(submission, query),
       ),
     // `tagging` changes every render; its answers only change with the overrides it holds.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [inPeriod, genuine, showSpam, form, source, origin, leadFilter, query, tagging.statusOf],
+    [inPeriod, genuine, showSpam, form, source, leadFilter, query, tagging.statusOf],
   );
 
-  const filtered = query !== "" || form !== ALL || source !== ALL || origin !== ALL || leadFilter !== ALL;
+  const filtered = query !== "" || form !== ALL || source !== ALL || leadFilter !== ALL;
   function clearFilters() {
     setSearch("");
     setForm(ALL);
     setSource(ALL);
-    setOrigin(ALL);
     setLeadFilter(ALL);
   }
 
@@ -503,38 +455,13 @@ export function SubmissionsView({
         <MetricCard label="Spam" value={spamCount.toLocaleString("en-US")} detail="Caught and hidden" />
       </MetricGrid>
 
-      <div className="grid grid-cols-1 gap-4 min-[1100px]:grid-cols-2">
-        <Panel id="submissions-by-form" title="Submissions by form" description={`Spam left out · ${periodText}`}>
-          {byForm.length === 0 ? (
-            <p className="py-2 text-[13px] text-ink-quiet">No submissions in this period.</p>
-          ) : (
-            <RankedBars label="Submissions by form" rows={byForm} labelWidth={160} />
-          )}
-        </Panel>
-        <Panel
-          id="submissions-by-origin"
-          title="Where they came from"
-          description={`Each person's first visit to the website, as the website detected it · ${periodText}`}
-        >
-          {byOrigin.length === 0 ? (
-            <p className="py-2 text-[13px] text-ink-quiet">
-              {genuine.length === 0
-                ? "No submissions in this period."
-                : "Not detected for these entries yet. The website sends it once the visit-source snippet is installed (Settings › Website forms)."}
-            </p>
-          ) : (
-            <>
-              <RankedBars label="Submissions by where they came from" rows={byOrigin} labelWidth={160} />
-              {undetected > 0 ? (
-                <p className="mt-3 text-xs text-ink-quiet">
-                  {plural(undetected, "entry", "entries")} in this period without a detected source: sent before the snippet was installed, or from a form it
-                  cannot reach.
-                </p>
-              ) : null}
-            </>
-          )}
-        </Panel>
-      </div>
+      <Panel id="submissions-by-form" title="Submissions by form" description={`Spam left out · ${periodText}`}>
+        {byForm.length === 0 ? (
+          <p className="py-2 text-[13px] text-ink-quiet">No submissions in this period.</p>
+        ) : (
+          <RankedBars label="Submissions by form" rows={byForm} labelWidth={160} />
+        )}
+      </Panel>
 
       <Panel
         id="all-submissions"
@@ -559,14 +486,6 @@ export function SubmissionsView({
               options={sourceOptions}
               onChange={setSource}
               className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
-            />
-            <FilterSelect
-              label="Filter by where they came from"
-              allLabel="Came from anywhere"
-              value={origin}
-              options={originOptions}
-              onChange={setOrigin}
-              className={origin !== ALL ? ACTIVE_FILTER_CLASS : undefined}
             />
             <FilterSelect
               label="Filter by lead or spam"
@@ -686,10 +605,6 @@ function SubmissionDrawer({
                   { label: "Sent from", value: websiteLink(submission.pageUrl) },
                 ]}
               />
-            </Section>
-
-            <Section title="Where they came from">
-              <Fields items={visitSourceItems(submission.visitSource)} />
             </Section>
 
             {submission.message ? (

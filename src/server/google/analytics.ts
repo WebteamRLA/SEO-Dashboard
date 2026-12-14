@@ -1,6 +1,5 @@
 import { addDays, type DateRange } from "@/lib/date-range";
-import { nameSource } from "@/lib/domain/visit-source";
-import type { ISODate, LeadSource } from "@/lib/types";
+import type { ISODate } from "@/lib/types";
 import type { ReportWindow } from "./reports";
 
 /**
@@ -134,19 +133,8 @@ export interface LandingPageRow {
   users: number;
 }
 
-/** Visits from one named source: "Google Search", "ChatGPT", "Clutch", or a website's address. */
-export interface SourceRow {
-  name: string;
-  /** The channel it counts under, as for leads. */
-  group: LeadSource;
-  sessions: number;
-  previousSessions: number;
-}
-
 export interface TrafficBreakdown {
   channels: ChannelRow[];
-  /** Visits by named source (src/lib/domain/visit-source.ts), most visits first. */
-  sources: SourceRow[];
   /** Referral sessions in the current and previous period. */
   referral: { current: number; previous: number };
   daily: TrafficDay[];
@@ -165,9 +153,7 @@ const organicFilter = {
  * Body for properties.batchRunReports (max 5 reports per batch):
  * 0. sessions by channel, current and previous period;
  * 1. sessions per day and channel, current period (summed into all + organic);
- * 2. organic sessions and users per landing page, current period;
- * 3. sessions by session source and medium, current and previous period, named
- *    by the same rules as a form entry's detected source.
+ * 2. organic sessions and users per landing page, current period.
  */
 export function ga4BreakdownRequest(window: ReportWindow) {
   const current = { startDate: window.current.from, endDate: window.current.to };
@@ -195,16 +181,6 @@ export function ga4BreakdownRequest(window: ReportWindow) {
         dimensionFilter: organicFilter,
         orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
         limit: TOP_ROWS,
-      },
-      {
-        dateRanges: [
-          { ...current, name: "current" },
-          { startDate: window.previous.from, endDate: window.previous.to, name: "previous" },
-        ],
-        dimensions: [{ name: "sessionSource" }, { name: "sessionMedium" }],
-        metrics: [{ name: "sessions" }],
-        orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-        limit: 1000,
       },
     ],
   };
@@ -253,21 +229,8 @@ export function parseGa4Breakdown(body: unknown): TrafficBreakdown {
     // GA4 reports sessions with no landing page as "(not set)".
     .filter((row) => row.path && row.path !== "(not set)");
 
-  const sourceMap = new Map<string, SourceRow>();
-  for (const row of reports[3]?.rows ?? []) {
-    const named = nameSource({ source: dim(row, 0), medium: dim(row, 1) });
-    // By name and channel: an unknown site can send both referral and paid visits.
-    const key = `${named.name}\u001f${named.group}`;
-    const entry = sourceMap.get(key) ?? { ...named, sessions: 0, previousSessions: 0 };
-    if (dim(row, 2) === "previous") entry.previousSessions += metric(row, 0);
-    else entry.sessions += metric(row, 0);
-    sourceMap.set(key, entry);
-  }
-  const sources = [...sourceMap.values()].sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name));
-
   return {
     channels,
-    sources,
     referral: { current: referralRow?.sessions ?? 0, previous: referralRow?.previousSessions ?? 0 },
     daily,
     landingPages,

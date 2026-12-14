@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FormSubmission } from "@/lib/types";
-import { attributionOf, heardFromAnswer, sourceForAnswer, submissionToLead } from "./submission-lead";
-import { parseVisitSource } from "./visit-source-cookie";
+import { heardFromAnswer, sourceForAnswer, submissionToLead } from "./submission-lead";
 
 // Made-up people only: this repository is public.
 const SUBMISSION: FormSubmission = {
@@ -84,35 +83,5 @@ describe("submissionToLead", () => {
   it("names a lead without a name by its company, then email", () => {
     expect(submissionToLead({ ...SUBMISSION, name: null }).name).toBe("Example Co");
     expect(submissionToLead({ ...SUBMISSION, name: null, fields: [] }).name).toBe("ada@example.com");
-  });
-});
-
-describe("attributionOf", () => {
-  const visit = parseVisitSource({
-    v: 1,
-    first: { src: "chatgpt.com", med: "", cmp: "", ref: "chatgpt.com", page: "/saas-seo/", at: "2026-12-01T10:00:00Z" },
-    last: { src: "google", med: "cpc", cmp: "brand", click: "google", page: "/contact/", at: "2026-12-09T10:00:00Z" },
-  });
-
-  it("uses the person's own answer when it names a channel", () => {
-    expect(attributionOf("A friend told me", visit)).toMatchObject({ source: "Referral", heardFrom: "A friend told me", landingPage: "/saas-seo/" });
-  });
-
-  it("uses the first detected visit when there is no answer, or it names no channel", () => {
-    expect(attributionOf(null, visit)).toMatchObject({ source: "AI Search", landingPage: "/saas-seo/", referrer: "chatgpt.com", visit });
-    expect(attributionOf("Other", visit).source).toBe("AI Search");
-  });
-
-  it("stays as before without a detected visit", () => {
-    expect(attributionOf("Perplexity", null)).toEqual({
-      source: "AI Search",
-      heardFrom: "Perplexity",
-      medium: null,
-      campaign: null,
-      landingPage: null,
-      referrer: null,
-      visit: null,
-    });
-    expect(attributionOf(null, null).source).toBe("Unknown");
   });
 });

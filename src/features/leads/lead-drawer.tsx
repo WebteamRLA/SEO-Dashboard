@@ -9,7 +9,6 @@ import { formatDateTime } from "@/lib/format";
 import { AnswerList, emailLink, Fields, websiteLink } from "./lead-detail";
 import { MoveLeadMenu, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
-import { visitSourceItems } from "./visit-source-items";
 
 /**
  * Lead details open in a panel from the right, over the list or board, as in
@@ -159,7 +158,6 @@ export function LeadDrawer() {
                       ? `${lead.submission.taggedBy}${lead.submission.taggedAt ? ` · ${formatDateTime(lead.submission.taggedAt)}` : ""}`
                       : null,
                   },
-                  ...(lead.origin === "website-form" ? visitSourceItems(lead.attribution.visit) : []),
                 ]}
               />
             </Section>

@@ -75,10 +75,9 @@ describe("parsePages", () => {
 });
 
 describe("ga4BreakdownRequest", () => {
-  it("builds four reports within GA4's batch limit", () => {
+  it("builds three reports within GA4's batch limit", () => {
     const body = ga4BreakdownRequest(window);
-    expect(body.requests).toHaveLength(4);
-    expect(body.requests[3]!.dimensions).toEqual([{ name: "sessionSource" }, { name: "sessionMedium" }]);
+    expect(body.requests).toHaveLength(3);
     expect(body.requests[0]!.dateRanges).toHaveLength(2);
     expect(body.requests[2]!.dimensionFilter?.filter.stringFilter.value).toBe("Organic Search");
   });
@@ -108,17 +107,6 @@ describe("parseGa4Breakdown", () => {
           { dimensionValues: [{ value: "(not set)" }], metricValues: [{ value: "3" }, { value: "3" }] },
         ],
       },
-      {
-        rows: [
-          { dimensionValues: [{ value: "google" }, { value: "organic" }, { value: "current" }], metricValues: [{ value: "40" }] },
-          { dimensionValues: [{ value: "google" }, { value: "organic" }, { value: "previous" }], metricValues: [{ value: "35" }] },
-          { dimensionValues: [{ value: "google" }, { value: "cpc" }, { value: "current" }], metricValues: [{ value: "6" }] },
-          { dimensionValues: [{ value: "chatgpt.com" }, { value: "referral" }, { value: "current" }], metricValues: [{ value: "4" }] },
-          { dimensionValues: [{ value: "chatgpt.com" }, { value: "(not set)" }, { value: "current" }], metricValues: [{ value: "1" }] },
-          { dimensionValues: [{ value: "(direct)" }, { value: "(none)" }, { value: "current" }], metricValues: [{ value: "9" }] },
-          { dimensionValues: [{ value: "clutch.co" }, { value: "referral" }, { value: "previous" }], metricValues: [{ value: "2" }] },
-        ],
-      },
     ],
   };
 
@@ -139,22 +127,12 @@ describe("parseGa4Breakdown", () => {
     ]);
   });
 
-  it("names each source and adds up its mediums", () => {
-    expect(parseGa4Breakdown(body).sources).toEqual([
-      { name: "Google Search", group: "Organic Search", sessions: 40, previousSessions: 35 },
-      { name: "Direct", group: "Direct", sessions: 9, previousSessions: 0 },
-      { name: "Google Ads", group: "Paid Search", sessions: 6, previousSessions: 0 },
-      { name: "ChatGPT", group: "AI Search", sessions: 5, previousSessions: 0 },
-      { name: "Clutch", group: "Referral", sessions: 0, previousSessions: 2 },
-    ]);
-  });
-
   it("drops landing pages GA4 could not attribute", () => {
     expect(parseGa4Breakdown(body).landingPages).toEqual([{ path: "/services/", sessions: 30, users: 25 }]);
   });
 
   it("tolerates an empty response", () => {
-    expect(parseGa4Breakdown({})).toEqual({ channels: [], sources: [], referral: { current: 0, previous: 0 }, daily: [], landingPages: [] });
+    expect(parseGa4Breakdown({})).toEqual({ channels: [], referral: { current: 0, previous: 0 }, daily: [], landingPages: [] });
   });
 });
 

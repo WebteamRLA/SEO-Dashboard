@@ -13,7 +13,6 @@ import { redactPayload, toElementorSubmission } from "./elementor";
 import { parseFormEncoded, toSubmission, type ParsedSubmission } from "./fluent-forms";
 import { formOnPage, type FormOnPage } from "./form-labels";
 import { relabelSubmission } from "./relabel";
-import { VISIT_SOURCE_KEY } from "@/lib/domain/visit-source";
 import { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -194,17 +193,6 @@ async function readLimited(request: Request, limit: number): Promise<string | nu
   return new TextDecoder().decode(bytes);
 }
 
-/**
- * The new body, with the visit source of the stored one when it had one. A
- * resent entry comes from wp-admin or a retry queue, never with the visitor's
- * own cookie, so the first delivery's source is the one to keep.
- */
-export function keepVisitSource(next: Prisma.InputJsonValue, stored: unknown): Prisma.InputJsonValue {
-  const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
-  if (!isObject(stored) || stored[VISIT_SOURCE_KEY] === undefined || !isObject(next)) return next;
-  return { ...next, [VISIT_SOURCE_KEY]: stored[VISIT_SOURCE_KEY] } as Prisma.InputJsonValue;
-}
-
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
 }
@@ -369,10 +357,8 @@ async function handleFormWebhook(request: Request, source: FormSource): Promise<
   try {
     // Only a first delivery can become a lead by itself: a resent entry keeps
     // whatever the team decided about it.
-    const existing = await db.formSubmission.findUnique({ where: { entryKey }, select: { id: true, payload: true } });
+    const existing = await db.formSubmission.findUnique({ where: { entryKey }, select: { id: true } });
     if (existing && !source.refreshOnResend) return send(200, { status: "duplicate", id: existing.id });
-    // How the visitor reached the site is known only when they submit: a resend keeps the first one.
-    if (existing) data.payload = keepVisitSource(data.payload, existing.payload);
     const autoLead = source.leadForms && !existing && !submission.spam && isLeadForm(submission.formName, await leadFormsOrNone());
     const newId = crypto.randomUUID();
     const saved = await db.formSubmission.upsert({
