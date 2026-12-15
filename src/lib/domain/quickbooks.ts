@@ -113,16 +113,13 @@ export function matchLead(customer: QbCustomer, leads: readonly Lead[]): Lead | 
 /** What counts as organic: the team tags these "Organic (Search)" and "Organic (AI)" in Teamwork. */
 const ORGANIC_SOURCES: readonly LeadSource[] = ["Organic Search", "AI Search"];
 
-/** An entry the team made to try a form: named "test", or "TEST - please ignore". */
-const isTestLead = (lead: Lead) => [lead.name, lead.company].some((text) => /^test\s*($|[-–—])/i.test(text?.trim() ?? ""));
-
 /**
  * A lead that found RLA through a search engine or an AI tool: its "How did
  * you find us?" answer says so (Google, Bing, ChatGPT), or its source does (a
- * Teamwork card's tag, where there is no answer). Test and spam entries never count.
+ * Teamwork card's tag, where there is no answer). Spam never counts.
  */
 export function isOrganicLead(lead: Lead): boolean {
-  if (lead.stage === "spam" || isTestLead(lead)) return false;
+  if (lead.stage === "spam") return false;
   return [sourceForAnswer(lead.attribution.heardFrom), lead.attribution.source].some((source) => ORGANIC_SOURCES.includes(source));
 }
 

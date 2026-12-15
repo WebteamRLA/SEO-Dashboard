@@ -6,7 +6,6 @@ import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import type { QuickBooksRevenue } from "@/lib/data/quickbooks";
 import { formatDate, formatDateTime, formatMoney, formatMonthShort } from "@/lib/format";
-import type { TrafficSegment } from "@/lib/traffic-segment";
 import { cn } from "@/lib/utils";
 import { OrganicLeads } from "./organic-leads";
 import { DisconnectQuickBooks, QuickBooksOutcome } from "./quickbooks-controls";
@@ -38,16 +37,7 @@ function ConnectButton({ label = "Connect QuickBooks" }: { label?: string }) {
  * by the date received) in the topbar period, what is still owed, the last 12
  * months, top customers and revenue by the lead source each customer came from.
  */
-export function QuickBooksView({
-  data,
-  periodText,
-  segment = "all",
-}: {
-  data: QuickBooksRevenue;
-  periodText: string;
-  /** Which clients count: all, or only those whose lead found RLA through a search engine or an AI tool. */
-  segment?: TrafficSegment;
-}) {
+export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; periodText: string }) {
   if (data.status === "not-configured") {
     return (
       <Panel>
@@ -119,14 +109,6 @@ export function QuickBooksView({
     <>
       <QuickBooksOutcome />
       {connectionBar}
-
-      {segment === "organic" ? (
-        <p className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-[13px] text-ink-body">
-          Showing only clients who found us through <b className="font-semibold text-ink">search engines or AI tools</b>, by their lead’s “How
-          did you find us?” answer or its Organic tag in Teamwork. Each lead is matched to a QuickBooks client by email, then by company or
-          contact name.
-        </p>
-      ) : null}
 
       <MetricGrid>
         <MetricCard tone="green" label="Money received" value={money(summary.received)} detail={<span className={received.tone}>{received.text}</span>} />

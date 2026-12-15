@@ -37,7 +37,7 @@ export default async function RevenuePage({
             : "Revenue comes from QuickBooks Online once it is connected."
         }
       />
-      <QuickBooksView data={quickBooks} periodText={periodText} segment={segment} />
+      <QuickBooksView data={quickBooks} periodText={periodText} />
     </PageBody>
   );
 }

@@ -91,11 +91,8 @@ describe("isOrganicLead", () => {
     expect(isOrganicLead(withAnswer(null, "Referral"))).toBe(false);
   });
 
-  it("leaves out test and spam entries", () => {
-    expect(isOrganicLead(lead({ name: "Someone Real", company: "test" }))).toBe(false);
-    expect(isOrganicLead(lead({ name: "TEST - please ignore (Home popup)" }))).toBe(false);
+  it("leaves out spam", () => {
     expect(isOrganicLead(lead({ stage: "spam" }))).toBe(false);
-    expect(isOrganicLead(lead({ name: "Test Prep Academy" }))).toBe(true);
   });
 });
 
