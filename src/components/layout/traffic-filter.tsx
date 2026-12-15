@@ -24,7 +24,8 @@ import {
  * Which visits the page counts: all traffic, organic search, direct or paid,
  * or only the `options` the page offers.
  * The URL holds it (`?traffic=organic`); all traffic leaves it out. The period
- * filter keeps it, since it copies every other search param.
+ * filter keeps it, since it copies every other search param. With one option
+ * there is nothing to choose, so it is a plain label.
  */
 export function TrafficFilter({ options = TRAFFIC_SEGMENTS }: { options?: readonly TrafficOption[] }) {
   const router = useRouter();
@@ -41,6 +42,10 @@ export function TrafficFilter({ options = TRAFFIC_SEGMENTS }: { options?: readon
     else params.set(TRAFFIC_PARAM, value);
     const query = params.toString();
     startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
+  }
+
+  if (options.length === 1) {
+    return <span className="px-1 text-sm font-medium whitespace-nowrap text-ink">{label}</span>;
   }
 
   return (

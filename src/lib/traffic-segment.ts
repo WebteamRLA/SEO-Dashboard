@@ -26,16 +26,15 @@ export const TRAFFIC_PARAM = "traffic";
 
 /**
  * `?traffic=` as the page receives it; anything unknown, or a segment the page
- * does not offer, is all traffic.
+ * does not offer, is the first one it does (all traffic, unless the page says otherwise).
  */
 export function parseTrafficSegment(value: string | string[] | undefined, offered: readonly TrafficOption[] = TRAFFIC_SEGMENTS): TrafficSegment {
   const raw = Array.isArray(value) ? value[0] : value;
-  return offered.find((entry) => entry.id === raw)?.id ?? "all";
+  return offered.find((entry) => entry.id === raw)?.id ?? offered[0]?.id ?? "all";
 }
 
-/** What Revenue offers. Organic here is wider than GA4's: search engines and AI tools, by the client's lead. */
+/** Revenue only shows organic. Organic here is wider than GA4's: search engines and AI tools, by the client's lead. */
 export const REVENUE_TRAFFIC_OPTIONS: readonly TrafficOption[] = [
-  { id: "all", label: "All traffic" },
   { id: "organic", label: "Organic traffic" },
 ];
 

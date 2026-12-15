@@ -8,7 +8,7 @@ import type { QuickBooksRevenue } from "@/lib/data/quickbooks";
 import { formatDate, formatDateTime, formatMoney, formatMonthShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { OrganicLeads } from "./organic-leads";
-import { DisconnectQuickBooks, QuickBooksOutcome } from "./quickbooks-controls";
+import { QuickBooksOutcome } from "./quickbooks-controls";
 
 function change(current: number, previous: number): { text: string; tone: string } {
   if (previous === 0) return current > 0 ? { text: "New this period", tone: "text-tone-good-fg" } : { text: "Nothing in either period", tone: "text-ink-quiet" };
@@ -68,7 +68,7 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
 
   const { connection } = data;
   const connectionBar = (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
+    <div className="rounded-xl border border-border bg-card px-4 py-3">
       <span className="flex flex-wrap items-center gap-2 text-[13px] text-ink-body">
         <Landmark aria-hidden className="size-4 text-[#2CA01C]" />
         <b className="font-semibold text-ink">QuickBooks{connection.companyName ? ` · ${connection.companyName}` : ""}</b>
@@ -78,7 +78,6 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
           {data.status === "ok" ? ` · read ${formatDateTime(data.fetchedAt)}` : ""}
         </span>
       </span>
-      {data.canConnect ? <DisconnectQuickBooks /> : null}
     </div>
   );
 

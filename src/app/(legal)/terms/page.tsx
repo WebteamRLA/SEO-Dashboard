@@ -94,7 +94,7 @@ const sections: LegalSection[] = [
         <h3>Disconnecting</h3>
         <p>
           An administrator can disconnect QuickBooks at any time on the <Link href="/quickbooks/disconnect">QuickBooks disconnect
-          page</Link> or the Revenue page, which deletes the stored tokens and revokes them at Intuit. A QuickBooks user with the right permissions can also disconnect the Dashboard from the
+          page</Link>, which deletes the stored tokens and revokes them at Intuit. A QuickBooks user with the right permissions can also disconnect the Dashboard from the
           connected apps list in QuickBooks Online.
         </p>
         <h3>Reporting, not advice</h3>

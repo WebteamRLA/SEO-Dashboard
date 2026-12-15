@@ -10,7 +10,8 @@ describe("parseTrafficSegment", () => {
   });
 
   it("reads only what the page offers, in the page's words", () => {
-    expect(parseTrafficSegment("paid", REVENUE_TRAFFIC_OPTIONS)).toBe("all");
+    expect(parseTrafficSegment(undefined, REVENUE_TRAFFIC_OPTIONS)).toBe("organic");
+    expect(parseTrafficSegment("all", REVENUE_TRAFFIC_OPTIONS)).toBe("organic");
     expect(trafficSegmentLabel("organic", REVENUE_TRAFFIC_OPTIONS)).toBe("Organic traffic");
     expect(trafficSegmentLabel("organic")).toBe("Organic search");
   });

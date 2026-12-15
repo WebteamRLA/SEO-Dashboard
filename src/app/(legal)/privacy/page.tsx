@@ -188,7 +188,7 @@ const sections: LegalSection[] = [
         <ul>
           <li>
             <strong>Disconnecting in the Dashboard.</strong> An administrator can disconnect at any time on the{" "}
-            <Link href="/quickbooks/disconnect">QuickBooks disconnect page</Link> or the Revenue page. The connection record and encrypted tokens are deleted from our database at once, the tokens are revoked at Intuit, and
+            <Link href="/quickbooks/disconnect">QuickBooks disconnect page</Link>. The connection record and encrypted tokens are deleted from our database at once, the tokens are revoked at Intuit, and
             the Dashboard immediately stops reading and showing QuickBooks data.
           </li>
           <li>
