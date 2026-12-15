@@ -67,7 +67,15 @@ async function load(today: ISODate): Promise<QbData> {
   const dated = `TxnDate >= '${since}'`;
   const [company, customers, payments, salesReceipts, invoices] = await Promise.all([
     get<{ CompanyInfo?: { CompanyName?: string } }>(`/companyinfo/${(await accessFor()).realmId}`).catch(() => null),
-    queryAll<{ Id: string; DisplayName?: string; CompanyName?: string; PrimaryEmailAddr?: { Address?: string }; CurrencyRef?: Ref }>("Customer"),
+    queryAll<{
+      Id: string;
+      DisplayName?: string;
+      CompanyName?: string;
+      GivenName?: string;
+      FamilyName?: string;
+      PrimaryEmailAddr?: { Address?: string };
+      CurrencyRef?: Ref;
+    }>("Customer"),
     queryAll<{ Id: string; TxnDate: string; TotalAmt?: number; CustomerRef?: Ref; CurrencyRef?: Ref }>("Payment", dated),
     queryAll<{ Id: string; TxnDate: string; TotalAmt?: number; CustomerRef?: Ref; CurrencyRef?: Ref }>("SalesReceipt", dated),
     queryAll<{ Id: string; DocNumber?: string; TxnDate: string; DueDate?: string; TotalAmt?: number; Balance?: number; CustomerRef?: Ref }>("Invoice", dated),
@@ -85,6 +93,7 @@ async function load(today: ISODate): Promise<QbData> {
       id: row.Id,
       name: row.DisplayName ?? row.CompanyName ?? `Customer ${row.Id}`,
       company: row.CompanyName ?? null,
+      contact: [row.GivenName, row.FamilyName].filter(Boolean).join(" ").trim() || null,
       email: row.PrimaryEmailAddr?.Address ?? null,
     })),
     receipts,

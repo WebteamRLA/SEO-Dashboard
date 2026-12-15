@@ -5,15 +5,11 @@ import { MetricCard, MetricGrid } from "@/components/data/metric-card";
 import { Panel } from "@/components/data/panel";
 import { StatusBadge } from "@/components/data/status-badge";
 import type { QuickBooksRevenue } from "@/lib/data/quickbooks";
-import { formatDate, formatDateTime, formatMonthShort } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, formatMonthShort } from "@/lib/format";
+import type { TrafficSegment } from "@/lib/traffic-segment";
 import { cn } from "@/lib/utils";
+import { OrganicLeads } from "./organic-leads";
 import { DisconnectQuickBooks, QuickBooksOutcome } from "./quickbooks-controls";
-
-/** Money in the books' currency, whole units. */
-function moneyFormatter(currency: string) {
-  const formatter = new Intl.NumberFormat("en-US", { style: "currency", currency, maximumFractionDigits: 0 });
-  return (value: number) => formatter.format(value);
-}
 
 function change(current: number, previous: number): { text: string; tone: string } {
   if (previous === 0) return current > 0 ? { text: "New this period", tone: "text-tone-good-fg" } : { text: "Nothing in either period", tone: "text-ink-quiet" };
@@ -42,7 +38,16 @@ function ConnectButton({ label = "Connect QuickBooks" }: { label?: string }) {
  * by the date received) in the topbar period, what is still owed, the last 12
  * months, top customers and revenue by the lead source each customer came from.
  */
-export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; periodText: string }) {
+export function QuickBooksView({
+  data,
+  periodText,
+  segment = "all",
+}: {
+  data: QuickBooksRevenue;
+  periodText: string;
+  /** Which clients count: all, or only those whose lead found RLA through a search engine or an AI tool. */
+  segment?: TrafficSegment;
+}) {
   if (data.status === "not-configured") {
     return (
       <Panel>
@@ -105,7 +110,7 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
   }
 
   const { summary } = data;
-  const money = moneyFormatter(data.currency);
+  const money = (value: number) => formatMoney(value, data.currency);
   const received = change(summary.received, summary.previousReceived);
   const maxSource = Math.max(1, ...summary.bySource.map((row) => row.amount));
   const topCustomers = summary.customers.filter((row) => row.total > 0).slice(0, 12);
@@ -114,6 +119,14 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
     <>
       <QuickBooksOutcome />
       {connectionBar}
+
+      {segment === "organic" ? (
+        <p className="rounded-xl border border-border bg-surface-subtle px-4 py-3 text-[13px] text-ink-body">
+          Showing only clients who found us through <b className="font-semibold text-ink">search engines or AI tools</b>, by their lead’s “How
+          did you find us?” answer or its Organic tag in Teamwork. Each lead is matched to a QuickBooks client by email, then by company or
+          contact name.
+        </p>
+      ) : null}
 
       <MetricGrid>
         <MetricCard tone="green" label="Money received" value={money(summary.received)} detail={<span className={received.tone}>{received.text}</span>} />
@@ -135,27 +148,31 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
         />
       </Panel>
 
-      <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-2">
-        <Panel title="Revenue by lead source" description={`Clients matched to a lead by email, then company name · ${periodText}`}>
-          {summary.bySource.length === 0 ? (
-            <p className="py-2 text-[13px] text-ink-quiet">No money received in this period.</p>
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {summary.bySource.map((row) => (
-                <li key={row.source} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] items-center gap-3">
-                  <span className="truncate text-[13px] text-ink-body">{row.source}</span>
-                  <span className="h-2 overflow-hidden rounded-full bg-bar-track">
-                    <span
-                      className={cn("block h-full rounded-full", row.source === "Not matched" ? "bg-bar-muted" : "bg-bar")}
-                      style={{ width: `${Math.round((row.amount / maxSource) * 100)}%` }}
-                    />
-                  </span>
-                  <b className="min-w-16 text-right text-[13px] font-semibold tabular-nums">{money(row.amount)}</b>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+      {data.leads ? <OrganicLeads rows={data.leads} currency={data.currency} periodText={periodText} /> : null}
+
+      <div className={cn("grid grid-cols-1 items-start gap-4", data.leads ? "" : "min-[1100px]:grid-cols-2")}>
+        {data.leads ? null : (
+          <Panel title="Revenue by lead source" description={`Clients matched to a lead by email, then company name · ${periodText}`}>
+            {summary.bySource.length === 0 ? (
+              <p className="py-2 text-[13px] text-ink-quiet">No money received in this period.</p>
+            ) : (
+              <ul className="flex flex-col gap-3">
+                {summary.bySource.map((row) => (
+                  <li key={row.source} className="grid grid-cols-[minmax(0,140px)_minmax(0,1fr)_auto] items-center gap-3">
+                    <span className="truncate text-[13px] text-ink-body">{row.source}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-bar-track">
+                      <span
+                        className={cn("block h-full rounded-full", row.source === "Not matched" ? "bg-bar-muted" : "bg-bar")}
+                        style={{ width: `${Math.round((row.amount / maxSource) * 100)}%` }}
+                      />
+                    </span>
+                    <b className="min-w-16 text-right text-[13px] font-semibold tabular-nums">{money(row.amount)}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        )}
 
         <Panel flush title="Top clients" description={`By money received in this period · total since ${formatDate(data.since)}`}>
           {topCustomers.length === 0 ? (

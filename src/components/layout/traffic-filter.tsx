@@ -17,25 +17,26 @@ import {
   TRAFFIC_PARAM,
   TRAFFIC_SEGMENTS,
   trafficSegmentLabel,
-  type TrafficSegment,
+  type TrafficOption,
 } from "@/lib/traffic-segment";
 
 /**
- * Which visits the page counts: all traffic, organic search, direct or paid.
+ * Which visits the page counts: all traffic, organic search, direct or paid,
+ * or only the `options` the page offers.
  * The URL holds it (`?traffic=organic`); all traffic leaves it out. The period
  * filter keeps it, since it copies every other search param.
  */
-export function TrafficFilter() {
+export function TrafficFilter({ options = TRAFFIC_SEGMENTS }: { options?: readonly TrafficOption[] }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-  const segment = parseTrafficSegment(searchParams.get(TRAFFIC_PARAM) ?? undefined);
-  const label = trafficSegmentLabel(segment);
+  const segment = parseTrafficSegment(searchParams.get(TRAFFIC_PARAM) ?? undefined, options);
+  const label = trafficSegmentLabel(segment, options);
 
   function choose(next: string) {
     const params = new URLSearchParams(searchParams);
-    const value = parseTrafficSegment(next);
+    const value = parseTrafficSegment(next, options);
     if (value === "all") params.delete(TRAFFIC_PARAM);
     else params.set(TRAFFIC_PARAM, value);
     const query = params.toString();
@@ -59,8 +60,8 @@ export function TrafficFilter() {
       <DropdownMenuContent align="end" sideOffset={8} className="w-48">
         <DropdownMenuLabel className="text-[11px] font-semibold tracking-wide text-ink-quiet uppercase">Traffic</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={segment} onValueChange={choose}>
-          {TRAFFIC_SEGMENTS.map((entry) => (
-            <DropdownMenuRadioItem key={entry.id} value={entry.id satisfies TrafficSegment} className="h-9 px-2">
+          {options.map((entry) => (
+            <DropdownMenuRadioItem key={entry.id} value={entry.id} className="h-9 px-2">
               {entry.label}
             </DropdownMenuRadioItem>
           ))}

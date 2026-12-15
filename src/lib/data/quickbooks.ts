@@ -1,6 +1,7 @@
 import "server-only";
 import type { DateRange } from "@/lib/date-range";
-import { summarizeRevenue, type RevenueSummary } from "@/lib/domain/quickbooks";
+import { isOrganicLead, revenueByLead, summarizeRevenue, type LeadRevenue, type RevenueSummary } from "@/lib/domain/quickbooks";
+import type { TrafficSegment } from "@/lib/traffic-segment";
 import type { ISODate, Lead } from "@/lib/types";
 import { requireSessionUser } from "@/server/auth/session";
 import { describeError } from "@/server/log";
@@ -18,13 +19,19 @@ export type QuickBooksRevenue =
       connection: QuickBooksConnection;
       canConnect: boolean;
       summary: RevenueSummary;
+      /** With the organic segment: every organic lead and the client it became, if any. */
+      leads: LeadRevenue[] | null;
       currency: string;
       since: ISODate;
       fetchedAt: string;
     };
 
-/** Revenue from QuickBooks for the period, compared with the period before, customers matched to leads. */
-export async function getQuickBooksRevenue(range: DateRange, today: ISODate): Promise<QuickBooksRevenue> {
+/**
+ * Revenue from QuickBooks for the period, compared with the period before,
+ * customers matched to leads. With the organic segment, only clients that match
+ * a lead who found RLA through a search engine or an AI tool count.
+ */
+export async function getQuickBooksRevenue(range: DateRange, today: ISODate, segment: TrafficSegment = "all"): Promise<QuickBooksRevenue> {
   const user = await requireSessionUser();
   const canConnect = user.role === "admin";
   if (!quickBooksConfigured()) return { status: "not-configured" };
@@ -32,11 +39,13 @@ export async function getQuickBooksRevenue(range: DateRange, today: ISODate): Pr
   if (!connection) return { status: "not-connected", canConnect };
   try {
     const [data, leads] = await Promise.all([fetchQuickBooksData(today), getLeads().catch(() => [] as Lead[])]);
+    const organic = segment === "organic" ? leads.filter(isOrganicLead) : null;
     return {
       status: "ok",
       connection: { ...connection, companyName: connection.companyName ?? data.companyName },
       canConnect,
-      summary: summarizeRevenue(data, range, today, leads),
+      summary: organic ? summarizeRevenue(data, range, today, organic, { matchedOnly: true }) : summarizeRevenue(data, range, today, leads),
+      leads: organic ? revenueByLead(data, range, organic) : null,
       currency: data.currency,
       since: data.since,
       fetchedAt: data.fetchedAt,

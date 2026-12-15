@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseTrafficSegment, trafficSegmentChannels, trafficSegmentPhrase } from "./traffic-segment";
+import { parseTrafficSegment, REVENUE_TRAFFIC_OPTIONS, trafficSegmentChannels, trafficSegmentLabel, trafficSegmentPhrase } from "./traffic-segment";
 
 describe("parseTrafficSegment", () => {
   it("reads a known segment and treats anything else as all traffic", () => {
@@ -7,6 +7,12 @@ describe("parseTrafficSegment", () => {
     expect(parseTrafficSegment(["paid", "direct"])).toBe("paid");
     expect(parseTrafficSegment(undefined)).toBe("all");
     expect(parseTrafficSegment("referral")).toBe("all");
+  });
+
+  it("reads only what the page offers, in the page's words", () => {
+    expect(parseTrafficSegment("paid", REVENUE_TRAFFIC_OPTIONS)).toBe("all");
+    expect(trafficSegmentLabel("organic", REVENUE_TRAFFIC_OPTIONS)).toBe("Organic traffic");
+    expect(trafficSegmentLabel("organic")).toBe("Organic search");
   });
 
   it("keeps every channel for all traffic and phrases the others", () => {

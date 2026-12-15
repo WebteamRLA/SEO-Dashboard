@@ -132,6 +132,15 @@ export function formatCurrency(value: number | null): string {
   return value === null ? "—" : currencyFormatter.format(value);
 }
 
+const moneyFormatters = new Map<string, Intl.NumberFormat>();
+
+/** Whole units of any currency, for books that may not be in USD. */
+export function formatMoney(value: number, currency: string): string {
+  const formatter = moneyFormatters.get(currency) ?? new Intl.NumberFormat(LOCALE, { style: "currency", currency, maximumFractionDigits: 0 });
+  moneyFormatters.set(currency, formatter);
+  return formatter.format(value);
+}
+
 /** `0.0914` becomes `$0.09`, for small charges that whole dollars would hide. */
 export function formatCents(value: number): string {
   return centsFormatter.format(value);

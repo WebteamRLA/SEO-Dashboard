@@ -16,6 +16,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
+import { REVENUE_TRAFFIC_OPTIONS, type TrafficOption } from "@/lib/traffic-segment";
 import type { Phase } from "@/lib/types";
 
 export interface NavItem {
@@ -27,8 +28,8 @@ export interface NavItem {
   phase?: Phase;
   /** The topbar date range filter applies to this page. */
   periodScoped?: boolean;
-  /** The topbar traffic filter (all, organic, direct, paid) applies to this page. */
-  trafficScoped?: boolean;
+  /** The topbar traffic filter applies to this page: true offers every segment, a list only those. */
+  trafficScoped?: boolean | readonly TrafficOption[];
 }
 
 /** The sidebar sections. The footer section is pinned to the bottom of the sidebar. */
@@ -126,7 +127,7 @@ export const NAVIGATION: NavGroup[] = [
     label: "Revenue",
     icon: CircleDollarSign,
     section: "outcomes",
-    items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true, trafficScoped: true }],
+    items: [{ label: "Revenue Overview", href: "/revenue", periodScoped: true, trafficScoped: REVENUE_TRAFFIC_OPTIONS }],
   },
   {
     id: "site-health",
