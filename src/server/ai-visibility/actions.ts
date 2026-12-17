@@ -8,6 +8,7 @@ import {
   buildQuestionPrompt,
   parseAiVisibilityConfig,
   parseGeneratedQuestions,
+  removeCompetitor,
   setGeneratedQuestions,
   setQuestion,
   type AiVisibilityConfig,
@@ -101,6 +102,19 @@ export async function addAiVisibilityCompetitor(name: unknown, domain: unknown):
   const edit = addCompetitor(config, typeof name === "string" ? name : "", typeof domain === "string" ? domain : "");
   if (!edit.ok) return edit;
   if (!(await store(edit.config))) return { ok: false, error: "The competitor could not be saved. Try again." };
+  return { ok: true, name: edit.competitor.name };
+}
+
+/** Takes a competitor off the list, from the AI visibility page. Admins and managers, as in Settings. Checks already stored keep it. */
+export async function removeAiVisibilityCompetitor(name: unknown): Promise<CompetitorActionResult> {
+  const user = await requireSessionUser();
+  if (user.role !== "admin" && user.role !== "manager") {
+    return { ok: false, error: "Only admins and managers can change the competitors." };
+  }
+  const { config } = await getAiVisibilityConfig();
+  const edit = removeCompetitor(config, typeof name === "string" ? name : "");
+  if (!edit.ok) return edit;
+  if (!(await store(edit.config))) return { ok: false, error: "The competitor could not be removed. Try again." };
   return { ok: true, name: edit.competitor.name };
 }
 

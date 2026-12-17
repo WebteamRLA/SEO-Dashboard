@@ -39,6 +39,8 @@ export interface AiVisibilityData {
   pendingQuestions: BuyerQuestion[];
   /** Competitors saved since the check on show, so the table has no row for them yet. */
   pendingCompetitors: string[];
+  /** The competitors tracked now, in order: the ones that can be removed. */
+  trackedCompetitors: string[];
   /** How many competitors are tracked, against the limit. */
   competitors: number;
 }
@@ -103,6 +105,7 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
       canEditConfig: user.role === "admin" || user.role === "manager",
       pendingQuestions: config.questions.filter((question) => !asked.has(`${question.tool}:${question.id}`)),
       pendingCompetitors: config.competitors.filter((company) => !view.companies.some((row) => row.name === company.name)).map((company) => company.name),
+      trackedCompetitors: config.competitors.map((company) => company.name),
       competitors: config.competitors.length,
     };
   } finally {

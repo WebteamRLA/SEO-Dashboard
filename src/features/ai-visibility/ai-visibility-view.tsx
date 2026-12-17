@@ -17,6 +17,7 @@ import { shortenMiddle } from "@/features/traffic/paths";
 import { AddCompetitor } from "./add-competitor";
 import { ChangeQuestion } from "./change-question";
 import { GenerateQuestionsButton } from "./generate-questions-button";
+import { RemoveCompetitor } from "./remove-competitor";
 import { ToolLogo } from "./tool-logo";
 
 /** "+3" against the baseline check, or why there is nothing to compare. */
@@ -184,12 +185,13 @@ export function AiVisibilityView({
                     role="row"
                     key={row.name}
                     className={cn(
-                      "grid h-12 grid-cols-[minmax(180px,1fr)_repeat(5,96px)_104px] items-center pl-5 text-sm tabular-nums",
+                      "group grid h-12 grid-cols-[minmax(180px,1fr)_repeat(5,96px)_104px] items-center pl-5 text-sm tabular-nums",
                       row.isBrand ? "bg-tone-info-bg" : "border-t border-line-soft",
                     )}
                   >
-                    <span role="rowheader" className={cn("truncate", row.isBrand ? "font-semibold text-tone-info-fg" : "font-medium text-ink")}>
-                      {row.name}
+                    <span role="rowheader" className="flex min-w-0 items-center gap-1.5 pr-3">
+                      <span className={cn("truncate", row.isBrand ? "font-semibold text-tone-info-fg" : "font-medium text-ink")}>{row.name}</span>
+                      {!row.isBrand && data.canEditConfig && data.trackedCompetitors.includes(row.name) ? <RemoveCompetitor name={row.name} /> : null}
                     </span>
                     {AI_TOOL_IDS.map((tool) => (
                       <span role="cell" key={tool} className={cn("text-center", row.isBrand ? "font-semibold text-tone-info-fg" : "text-ink-body")}>

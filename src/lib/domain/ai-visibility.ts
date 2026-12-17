@@ -156,6 +156,17 @@ export function addCompetitor(config: AiVisibilityConfig, rawName: string, rawDo
 }
 
 /**
+ * Takes a competitor off the list. Past checks keep the list they were read
+ * with, so the tables of earlier checks still show it.
+ */
+export function removeCompetitor(config: AiVisibilityConfig, name: string): CompetitorEdit {
+  const wanted = clean(name, MAX_NAME_CHARS).toLowerCase();
+  const competitor = config.competitors.find((company) => company.name.toLowerCase() === wanted);
+  if (!competitor) return { ok: false, error: "That competitor is not on the list." };
+  return { ok: true, config: { ...config, competitors: config.competitors.filter((company) => company !== competitor) }, competitor };
+}
+
+/**
  * The starting settings until someone edits them in Settings › AI visibility:
  * one question per AI tool that a SaaS or ConTech buyer would ask when looking
  * for an agency like RLA, and three agencies that compete for them.
@@ -206,9 +217,12 @@ const MAX_KEYWORD_CHARS = 60;
  * first. Pure, so the wording is testable without calling anyone.
  */
 export function buildQuestionPrompt(keywords: readonly DraftKeyword[], brand: Company): string {
+  // Asking “how do I choose” gets advice back and names nobody, which measures nothing:
+  // every question has to be one that makes the assistant list companies.
   const instruction =
-    `Write ${GENERATED_QUESTION_COUNT} short, different questions a buyer would ask an AI assistant ` +
-    `when choosing a company to hire for this work. Name no company. ` +
+    `Write ${GENERATED_QUESTION_COUNT} different questions a buyer would ask an AI assistant to make it name and ` +
+    `recommend companies to hire for this work, in the form “best … for …” or “who should I hire for …”. ` +
+    `Ask who to hire, never how to choose. Name no company. ` +
     `Reply with only a JSON array of ${GENERATED_QUESTION_COUNT} strings.`;
   const opening = `Searches that bring buyers to ${brand.name}: `;
   const budget = MAX_PROMPT_CHARS - opening.length - instruction.length - 2; // ". " between the list and the instruction

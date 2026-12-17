@@ -17,6 +17,7 @@ import {
   questionId,
   readAnswer,
   readStoredResult,
+  removeCompetitor,
   setGeneratedQuestions,
   setQuestion,
   type AiCheckResult,
@@ -313,6 +314,7 @@ describe("buildQuestionPrompt", () => {
     expect(prompt.indexOf("saas seo agency")).toBeLessThan(prompt.indexOf("construction software marketing"));
     expect(prompt).toContain(BRAND.name);
     expect(prompt).toContain("Name no company.");
+    expect(prompt).toContain("Ask who to hire, never how to choose.");
   });
 
   it("never goes past the limit DataForSEO accepts, however many queries there are", () => {
@@ -375,5 +377,24 @@ describe("setGeneratedQuestions", () => {
   it("ignores extra questions past one per tool", () => {
     const edit = setGeneratedQuestions(config, [...five, "Sixth?"]);
     expect(edit.ok && edit.questions).toHaveLength(GENERATED_QUESTION_COUNT);
+  });
+});
+
+describe("removeCompetitor", () => {
+  const config = DEFAULT_AI_VISIBILITY_CONFIG;
+
+  it("takes the named competitor off, leaving the others in order", () => {
+    const edit = removeCompetitor(config, "simpletiger");
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.competitor.name).toBe("SimpleTiger");
+    expect(edit.config.competitors.map((company) => company.name)).toEqual(["Directive", "Kalungi"]);
+    expect(edit.config.brand).toEqual(config.brand);
+    expect(edit.config.questions).toEqual(config.questions);
+  });
+
+  it("refuses a name that is not tracked", () => {
+    expect(removeCompetitor(config, "Nobody")).toMatchObject({ ok: false });
+    expect(removeCompetitor(config, "  ")).toMatchObject({ ok: false });
   });
 });

@@ -348,6 +348,9 @@ describe("Custom HTML webhook", () => {
   }
 
   beforeEach(() => {
+    // The sender’s time is only kept while it is recent, so the clock is held still.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-10T12:00:00Z"));
     vi.stubEnv("FLUENT_FORMS_WEBHOOK_SECRET", SECRET);
     vi.spyOn(console, "error").mockImplementation(() => {});
     readFormsSetting.mockReset();
@@ -359,6 +362,7 @@ describe("Custom HTML webhook", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
