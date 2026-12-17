@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descriptionFields, mapRoadmap, type RoadmapTask, type TaggedTask } from "./roadmap-map";
+import { descriptionFields, mapRoadmap, type RoadmapTask } from "./roadmap-map";
 
 const BASE = "https://example.teamwork.com";
 
@@ -46,24 +46,34 @@ describe("descriptionFields", () => {
 });
 
 describe("mapRoadmap", () => {
+  const tags = {
+    "1": { id: 1, name: "S Create SEO Funnels" },
+    "2": { id: 2, name: "S CRO Optimization" },
+    "3": { id: 3, name: "SEOTeam" },
+    "4": { id: 4, name: "CRO Optimization" },
+    "5": { id: 5, name: "S AEO GEO" },
+  };
   const lists = [
     { id: 9, name: "General tasks" },
     { id: 10, name: "Lead Generation" },
     { id: 11, name: "Conversion Rate" },
   ];
 
-  it("makes goals from task lists, strategies from tasks and initiatives from subtasks", () => {
+  it("makes goals from task lists, strategies from tasks and initiatives from tagged tasks", () => {
     const strategies = mapRoadmap(
       lists,
       [
         task({ id: 3, name: "CRO Optimization", tasklistId: 11, progress: 10, description: "Goal type: Primary\nStatus: In Progress\nKPI target: 0.8\nKPI unit: %\nKPI current: 0.4" }),
-        task({ id: 31, name: "CTAs improvement", tasklistId: 11, parentTaskId: 3, displayOrder: 2, description: "Status: In Progress" }),
-        task({ id: 30, name: "Landing Pages Improvements", tasklistId: 11, parentTaskId: 3, displayOrder: 1, status: "completed" }),
+        task({ id: 31, name: "CTAs improvement", tasklistId: 11, parentTaskId: 3, tagIds: [2], description: "Status: In Progress" }),
+        task({ id: 30, name: "Landing Pages Improvements", tasklistId: 11, parentTaskId: 3, tagIds: [2], status: "completed" }),
         task({ id: 1, name: "Create SEO Funnels", progress: 30, startDate: "2026-05-18", dueDate: "2026-08-18", description: PLAIN, displayOrder: 1 }),
         task({ id: 2, name: "Lead Magnet Tool", displayOrder: 2, description: "KPI target: 35\nKPI unit: leads/month\nKPI current: 0" }),
-        task({ id: 11, name: "Create BOFU page", parentTaskId: 1, startDate: "2026-05-18T00:00:00Z", dueDate: "2026-08-18" }),
+        task({ id: 11, name: "Create BOFU page", parentTaskId: 1, startDate: "2026-05-18T00:00:00Z", dueDate: "2026-08-18", tagIds: [1] }),
+        task({ id: 12, name: "Subtask without a tag", parentTaskId: 1 }),
       ],
       BASE,
+      [],
+      tags,
     );
 
     expect(strategies.map((s) => [s.goal, s.name, s.sortOrder])).toEqual([
@@ -100,82 +110,72 @@ describe("mapRoadmap", () => {
     ]);
     expect(magnet).toMatchObject({ priority: "Other", status: "Not set", initiatives: [] });
     expect(cro!.initiatives.map((i) => [i.name, i.done, i.status])).toEqual([
-      ["Landing Pages Improvements", true, "Completed"],
       ["CTAs improvement", false, "In Progress"],
+      ["Landing Pages Improvements", true, "Completed"],
     ]);
   });
 
   it("reads an initiative's status from Teamwork: completed, typed, progress, its strategy's, or not started", () => {
     const [strategy, other] = mapRoadmap(
       lists,
-      [
-        task({ id: 1, tasklistId: 10 }),
-        task({ id: 6, tasklistId: 11, description: "Status: Planned" }),
-        task({ id: 7, parentTaskId: 6 }),
-        task({ id: 2, parentTaskId: 1, status: "completed", description: "Status: In Review" }),
-        task({ id: 3, parentTaskId: 1, description: "Status: Pending", progress: 40 }),
-        task({ id: 4, parentTaskId: 1, progress: 40 }),
-        task({ id: 5, parentTaskId: 1 }),
-      ],
+      [task({ id: 1, name: "Create SEO Funnels", tasklistId: 10 }), task({ id: 6, name: "CRO Optimization", tasklistId: 11, description: "Status: Planned" })],
       BASE,
+      [
+        task({ id: 2, tagIds: [1], status: "completed", description: "Status: In Review" }),
+        task({ id: 3, tagIds: [1], description: "Status: Pending", progress: 40 }),
+        task({ id: 4, tagIds: [1], progress: 40 }),
+        task({ id: 5, tagIds: [1] }),
+        task({ id: 7, tagIds: [2] }),
+      ],
+      tags,
     );
-    expect(strategy!.initiatives.map((i) => i.status)).toEqual(["Completed", "Pending", "In Progress", "Not started"]);
+    expect(strategy!.initiatives.map((i) => i.status)).toEqual(["Pending", "In Progress", "Not started", "Completed"]);
     expect(other!.initiatives.map((i) => i.status)).toEqual(["Planned"]);
   });
 
   it("shows a completed strategy as Completed and fully done", () => {
-    const [strategy] = mapRoadmap(lists, [task({ status: "completed", progress: 40, description: "Status: In Progress" })], BASE);
+    const [strategy] = mapRoadmap(lists, [task({ status: "completed", progress: 40, description: "Status: In Progress" })], BASE, [], {});
     expect(strategy).toMatchObject({ status: "Completed", workProgress: 100 });
   });
 
   it("falls back to the description's goal when the task list is unknown", () => {
-    const [strategy] = mapRoadmap([], [task({ tasklistId: 99, description: "Goal: Organic Traffic" })], BASE);
+    const [strategy] = mapRoadmap([], [task({ tasklistId: 99, description: "Goal: Organic Traffic" })], BASE, [], {});
     expect(strategy!.goal).toBe("Organic Traffic");
   });
 
-  describe("tasks tagged with a strategy's name", () => {
-    const tags = {
-      "1": { id: 1, name: "S Monthly Blog Posts" },
-      "2": { id: 2, name: "S AEO GEO" },
-      "3": { id: 3, name: "SEOTeam" },
-      "4": { id: 4, name: "Monthly Blog Posts" },
-    };
-    const roadmap = [
-      task({ id: 1, name: "Monthly Blog Posts", description: "Status: In Progress" }),
-      task({ id: 2, name: "AEO/GEO", tasklistId: 11 }),
-      task({ id: 11, name: "Funnel Based Blog Post Creation", parentTaskId: 1 }),
-    ];
-    const map = (tasks: TaggedTask[]) => mapRoadmap(lists, roadmap, BASE, { tasks, tags });
+  it("lists a strategy's tasks with the open ones first, by due date", () => {
+    const [funnels] = mapRoadmap(
+      lists,
+      [task({ id: 1, name: "Create SEO Funnels" })],
+      BASE,
+      [
+        task({ id: 50, name: "Published", status: "completed", dueDate: "2026-12-14", tagIds: [1] }),
+        task({ id: 51, name: "Undated", tagIds: [1] }),
+        task({ id: 52, name: "Later", dueDate: "2026-12-31T00:00:00Z", tagIds: [3, 1] }),
+        task({ id: 53, name: "Next", dueDate: "2026-12-17", tagIds: [1] }),
+      ],
+      tags,
+    );
+    expect(funnels!.initiatives.map((i) => i.name)).toEqual(["Next", "Later", "Undated", "Published"]);
+  });
 
-    it("lists them after the strategy's own subtasks, open ones first by due date", () => {
-      const [aeo, blog] = [...map([
-        { ...task({ id: 50, name: "Published post", status: "completed", dueDate: "2026-12-14" }), tagIds: [1] },
-        { ...task({ id: 51, name: "Undated post" }), tagIds: [1] },
-        { ...task({ id: 52, name: "Later post", dueDate: "2026-12-31T00:00:00Z" }), tagIds: [3, 1] },
-        { ...task({ id: 53, name: "Next post", dueDate: "2026-12-17" }), tagIds: [1] },
-      ])].sort((a, b) => a.name.localeCompare(b.name));
-      expect(blog!.initiatives.map((i) => [i.name, i.status])).toEqual([
-        ["Funnel Based Blog Post Creation", "In Progress"],
-        ["Next post", "In Progress"],
-        ["Later post", "In Progress"],
-        ["Undated post", "In Progress"],
-        ["Published post", "Completed"],
-      ]);
-      expect(blog!.initiatives[1]).toMatchObject({ id: "tw-53", dueDate: "2026-12-17", url: `${BASE}/app/tasks/53` });
-      expect(aeo!.initiatives).toEqual([]);
-    });
-
-    it("matches the name whatever its punctuation and case, and only with the S prefix", () => {
-      const strategies = map([
-        { ...task({ id: 60, name: "Schema audit" }), tagIds: [2] },
-        { ...task({ id: 61, name: "No prefix" }), tagIds: [4] },
-        { ...task({ id: 62, name: "Team tag" }), tagIds: [3] },
-        { ...task({ id: 63, name: "No tags" }), tagIds: null },
-      ]);
-      expect(strategies.flatMap((s) => s.initiatives.map((i) => [s.name, i.name]))).toEqual([
-        ["Monthly Blog Posts", "Funnel Based Blog Post Creation"],
-        ["AEO/GEO", "Schema audit"],
-      ]);
-    });
+  it("matches a tag to a strategy whatever its punctuation and case, and only with the S prefix", () => {
+    const strategies = mapRoadmap(
+      lists,
+      [task({ id: 1, name: "AEO/GEO" }), task({ id: 2, name: "CRO optimization", tasklistId: 11 })],
+      BASE,
+      [
+        task({ id: 60, name: "Schema audit", tagIds: [5] }),
+        task({ id: 61, name: "Form test", tagIds: [2] }),
+        task({ id: 62, name: "No prefix", tagIds: [4] }),
+        task({ id: 63, name: "Team tag", tagIds: [3] }),
+        task({ id: 64, name: "No tags", tagIds: null }),
+      ],
+      tags,
+    );
+    expect(strategies.map((s) => [s.name, s.initiatives.map((i) => i.name)])).toEqual([
+      ["AEO/GEO", ["Schema audit"]],
+      ["CRO optimization", ["Form test"]],
+    ]);
   });
 });

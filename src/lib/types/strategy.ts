@@ -1,11 +1,11 @@
 import type { ISODate } from "./common";
 
-/** One piece of work under a strategy: a subtask of its task in Teamwork, or an SEO project task tagged "S <strategy>". */
+/** One piece of work under a strategy: a Teamwork task tagged "S <strategy>". */
 export interface StrategyInitiative {
   id: string;
   name: string;
   done: boolean;
-  /** "Planned", "In Progress", or "Completed" once the subtask is completed: from its description's "Status:" line. */
+  /** "Planned", "In Progress", or "Completed" once the task is completed: from its description's "Status:" line. */
   status: string;
   startDate: ISODate | null;
   dueDate: ISODate | null;
@@ -15,7 +15,7 @@ export interface StrategyInitiative {
 
 /**
  * One SEO strategy from the "SEO Roadmap" project in Teamwork: a top-level
- * task. Its task list is the goal it serves, its subtasks are its initiatives,
+ * task. Its task list is the goal it serves, tasks tagged "S <name>" its initiatives,
  * and the KPI, owner, status and links come from the "Key: value" lines of its
  * description.
  */

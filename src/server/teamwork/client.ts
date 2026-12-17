@@ -1,7 +1,7 @@
 import "server-only";
 import { createSwrCache } from "@/server/cache/swr";
 import { getTeamworkConfig, type TeamworkConfig } from "./config";
-import type { RoadmapTask, RoadmapTasklist } from "./roadmap-map";
+import type { RoadmapTask, RoadmapTasklist, TeamworkTags } from "./roadmap-map";
 import type { TeamworkTasksResponse } from "./types";
 
 export class TeamworkRequestError extends Error {
@@ -100,6 +100,7 @@ export async function fetchSeoProjectTasks(): Promise<SeoProjectTasks> {
 export interface RoadmapProject {
   tasklists: RoadmapTasklist[];
   tasks: RoadmapTask[];
+  tags: TeamworkTags;
   projectName: string;
   projectUrl: string;
   baseUrl: string;
@@ -115,12 +116,16 @@ async function roadmapSource() {
   const load = async (): Promise<RoadmapProject> => {
     const [lists, tasks, project] = await Promise.all([
       get<{ tasklists?: RoadmapTasklist[] }>(config, `/projects/api/v3/projects/${id}/tasklists.json?pageSize=200`),
-      get<{ tasks?: RoadmapTask[] }>(config, `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&pageSize=500`),
+      get<{ tasks?: RoadmapTask[]; included?: { tags?: TeamworkTags } }>(
+        config,
+        `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&include=tags&pageSize=500`,
+      ),
       get<{ project?: { name?: string } }>(config, `/projects/api/v3/projects/${id}.json`),
     ]);
     return {
       tasklists: lists.tasklists ?? [],
       tasks: tasks.tasks ?? [],
+      tags: tasks.included?.tags ?? {},
       projectName: project.project?.name ?? "SEO Roadmap",
       projectUrl: `${config.baseUrl}/app/projects/${id}/tasks/list`,
       baseUrl: config.baseUrl,
@@ -129,7 +134,7 @@ async function roadmapSource() {
   return { key, load };
 }
 
-/** The "SEO Roadmap" project's task lists (goals) and tasks with their subtasks (strategies and initiatives). */
+/** The "SEO Roadmap" project's task lists (goals) and tasks (strategies), with their subtasks. */
 export async function fetchRoadmapProject(): Promise<RoadmapProject> {
   const { key, load } = await roadmapSource();
   return roadmapCache(key, load);

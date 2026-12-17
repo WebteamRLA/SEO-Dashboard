@@ -8,7 +8,7 @@ export interface TeamworkConfig {
   projectId: string;
   /** The Pipeline project: leads get a card on its board. */
   pipelineProjectId: string;
-  /** The "SEO Roadmap" project: goals (task lists), strategies (tasks) and initiatives (subtasks). */
+  /** The "SEO Roadmap" project: goals (task lists) and strategies (tasks). */
   roadmapProjectId: string;
 }
 
