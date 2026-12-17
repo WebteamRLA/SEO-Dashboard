@@ -15,8 +15,9 @@ import type { Strategy, StrategyInitiative } from "@/lib/types";
  *   is completed, else its description's "Status:" line (Pending, In Review…),
  *   else In Progress when its progress is above 0, else its strategy's status
  *   (the one the board shows), else Not started.
+ * - A task in the SEO project tagged "S <strategy>" ("S Monthly Blog Posts")
+ *   is an initiative of that strategy too, listed after its subtasks.
  */
-
 
 export interface RoadmapTask {
   id: number;
@@ -30,6 +31,16 @@ export interface RoadmapTask {
   tasklistId?: number | null;
   displayOrder?: number | null;
   updatedAt?: string | null;
+}
+
+/** A task of the SEO project, with the tags that can place it under a strategy. */
+export interface TaggedTask extends RoadmapTask {
+  tagIds?: number[] | null;
+}
+
+export interface TaggedTasks {
+  tasks: readonly TaggedTask[];
+  tags: Record<string, { id: number; name?: string }>;
 }
 
 export interface RoadmapTasklist {
@@ -71,12 +82,59 @@ const day = (value: string | null | undefined): string | null => (value && /^\d{
 const taskLink = (baseUrl: string, id: number) => `${baseUrl}/app/tasks/${id}`;
 const byOrder = (a: RoadmapTask, b: RoadmapTask) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.id - b.id;
 
+/** A name as letters and digits only, so the tag "S AEO GEO" finds the strategy "AEO/GEO". */
+const nameKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Open tasks first, then by due date, undated last. */
+const byDue = (a: RoadmapTask, b: RoadmapTask) =>
+  Number(a.status === "completed") - Number(b.status === "completed") ||
+  (day(a.dueDate) ?? "9999").localeCompare(day(b.dueDate) ?? "9999") ||
+  a.id - b.id;
+
+/** The tasks carrying an "S <strategy>" tag, by the strategy name's key. */
+function tasksByStrategy({ tasks, tags }: TaggedTasks): Map<string, TaggedTask[]> {
+  const strategyOfTag = new Map<number, string>();
+  for (const tag of Object.values(tags)) {
+    const name = /^S\s+(.+)$/.exec(tag.name?.trim() ?? "")?.[1];
+    if (name) strategyOfTag.set(tag.id, nameKey(name));
+  }
+  const found = new Map<string, TaggedTask[]>();
+  for (const task of [...tasks].sort(byDue)) {
+    for (const key of new Set((task.tagIds ?? []).flatMap((id) => strategyOfTag.get(id) ?? []))) {
+      found.set(key, [...(found.get(key) ?? []), task]);
+    }
+  }
+  return found;
+}
+
+function toInitiative(task: RoadmapTask, strategyStatus: string, baseUrl: string): StrategyInitiative {
+  const done = task.status === "completed";
+  return {
+    id: `tw-${task.id}`,
+    name: task.name.trim(),
+    done,
+    status: done
+      ? "Completed"
+      : descriptionFields(task.description).status ||
+        ((task.progress ?? 0) > 0 ? "In Progress" : strategyStatus === "Not set" ? DEFAULT_INITIATIVE_STATUS : strategyStatus),
+    startDate: day(task.startDate),
+    dueDate: day(task.dueDate),
+    url: taskLink(baseUrl, task.id),
+  };
+}
+
 /**
  * The strategies of the roadmap project, goal by goal in task-list order, then
  * in Teamwork's order within each goal. Task lists without tasks (such as
  * "General tasks") have no strategies and so no goal.
  */
-export function mapRoadmap(tasklists: readonly RoadmapTasklist[], tasks: readonly RoadmapTask[], baseUrl: string): Strategy[] {
+export function mapRoadmap(
+  tasklists: readonly RoadmapTasklist[],
+  tasks: readonly RoadmapTask[],
+  baseUrl: string,
+  tagged: TaggedTasks = { tasks: [], tags: {} },
+): Strategy[] {
+  const taggedTasks = tasksByStrategy(tagged);
   const listOrder = new Map(tasklists.map((list, index) => [list.id, index]));
   const listName = new Map(tasklists.map((list) => [list.id, list.name.trim()]));
   const children = new Map<number, RoadmapTask[]>();
@@ -92,21 +150,9 @@ export function mapRoadmap(tasklists: readonly RoadmapTasklist[], tasks: readonl
     const fields = descriptionFields(task.description);
     const done = task.status === "completed";
     const status = done ? "Completed" : fields.status || "Not set";
-    const initiatives: StrategyInitiative[] = [...(children.get(task.id) ?? [])].sort(byOrder).map((sub) => {
-      const subDone = sub.status === "completed";
-      return {
-        id: `tw-${sub.id}`,
-        name: sub.name.trim(),
-        done: subDone,
-        status: subDone
-          ? "Completed"
-          : descriptionFields(sub.description).status ||
-            ((sub.progress ?? 0) > 0 ? "In Progress" : status === "Not set" ? DEFAULT_INITIATIVE_STATUS : status),
-        startDate: day(sub.startDate),
-        dueDate: day(sub.dueDate),
-        url: taskLink(baseUrl, sub.id),
-      };
-    });
+    const initiatives = [...[...(children.get(task.id) ?? [])].sort(byOrder), ...(taggedTasks.get(nameKey(task.name)) ?? [])].map((item) =>
+      toInitiative(item, status, baseUrl),
+    );
     const days = fields["timeline days"] ? Number.parseInt(fields["timeline days"], 10) : Number.NaN;
     const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.min(100, Math.max(0, Math.round(task.progress))) : null;
     return {

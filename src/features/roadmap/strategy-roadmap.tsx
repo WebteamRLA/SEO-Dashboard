@@ -29,7 +29,7 @@ function monthsRange(strategy: Strategy): string {
 
 // ---- Shared pieces ----------------------------------------------------------
 
-/** The strategy's subtasks in Teamwork, ticked when completed. */
+/** The strategy's initiatives, ticked when completed in Teamwork. */
 function InitiativeList({ strategy, showStatus = false }: { strategy: Strategy; showStatus?: boolean }) {
   if (strategy.initiatives.length === 0) return <p className="text-xs text-ink-quiet">No initiatives yet</p>;
   return (
@@ -451,7 +451,7 @@ export function StrategyRoadmap({
               <Meter label="Initiatives done" percent={(initiativesDone / initiatives.length) * 100} tone="good" />
             ) : undefined
           }
-          detail="Subtasks completed in Teamwork"
+          detail="Tasks completed in Teamwork"
         />
         <MetricCard tone="amber" label="Reviews overdue" value={formatNumber(overdue)} detail="Next review date has passed" />
       </MetricGrid>

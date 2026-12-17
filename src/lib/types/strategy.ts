@@ -1,6 +1,6 @@
 import type { ISODate } from "./common";
 
-/** One piece of work under a strategy: a subtask of the strategy's task in Teamwork. */
+/** One piece of work under a strategy: a subtask of its task in Teamwork, or an SEO project task tagged "S <strategy>". */
 export interface StrategyInitiative {
   id: string;
   name: string;
@@ -9,7 +9,7 @@ export interface StrategyInitiative {
   status: string;
   startDate: ISODate | null;
   dueDate: ISODate | null;
-  /** The subtask in Teamwork. */
+  /** The task in Teamwork. */
   url: string | null;
 }
 

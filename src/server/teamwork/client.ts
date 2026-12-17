@@ -64,18 +64,21 @@ function get<T>(config: TeamworkConfig, path: string): Promise<T> {
  * up to 30 minutes old is served at once while one background request
  * refreshes it. The cache is per server instance, which is all a read needs.
  */
-const tasksCache = createSwrCache<{ response: TeamworkTasksResponse; projectName: string }>({
+interface SeoProjectTasks {
+  response: TeamworkTasksResponse;
+  projectName: string;
+}
+
+const tasksCache = createSwrCache<SeoProjectTasks>({
   freshMs: 60_000,
   staleMs: 30 * 60_000,
   failureMs: 30_000,
 });
 
-export async function fetchSeoProjectTasks(): Promise<{
-  response: TeamworkTasksResponse;
-  projectName: string;
-}> {
+async function seoTasksSource() {
   const config = await getTeamworkConfig();
-  return tasksCache(`${config.baseUrl}|${config.projectId}`, async () => {
+  const key = `${config.baseUrl}|${config.projectId}`;
+  const load = async (): Promise<SeoProjectTasks> => {
     const [tasks, project] = await Promise.all([
       get<TeamworkTasksResponse>(
         config,
@@ -85,7 +88,13 @@ export async function fetchSeoProjectTasks(): Promise<{
       get<{ project?: { name?: string } }>(config, `/projects/api/v3/projects/${config.projectId}.json`),
     ]);
     return { response: tasks, projectName: project.project?.name ?? "SEO Project" };
-  });
+  };
+  return { key, load };
+}
+
+export async function fetchSeoProjectTasks(): Promise<SeoProjectTasks> {
+  const { key, load } = await seoTasksSource();
+  return tasksCache(key, load);
 }
 
 export interface RoadmapProject {
@@ -126,14 +135,18 @@ export async function fetchRoadmapProject(): Promise<RoadmapProject> {
   return roadmapCache(key, load);
 }
 
-/** Reads the roadmap project from Teamwork now, whatever the cached copy's age (the "Sync" button). */
-export async function syncRoadmapProject(): Promise<RoadmapProject> {
-  const { key, load } = await roadmapSource();
-  return roadmapCache.refresh(key, load);
+/**
+ * Reads the roadmap project, and the SEO project whose tagged tasks it lists,
+ * from Teamwork now, whatever the cached copies' age (the "Sync" button).
+ */
+export async function syncRoadmapProject(): Promise<void> {
+  const [roadmap, seoTasks] = await Promise.all([roadmapSource(), seoTasksSource()]);
+  await Promise.all([roadmapCache.refresh(roadmap.key, roadmap.load), tasksCache.refresh(seoTasks.key, seoTasks.load)]);
 }
 
-/** When the roadmap was last read from Teamwork, or null before the first read. */
+/** When the roadmap was last read from Teamwork (the older of its two projects), or null before the first read. */
 export async function roadmapSyncedAt(): Promise<number | null> {
-  const { key } = await roadmapSource();
-  return roadmapCache.loadedAt(key);
+  const [roadmap, seoTasks] = await Promise.all([roadmapSource(), seoTasksSource()]);
+  const times = [roadmapCache.loadedAt(roadmap.key), tasksCache.loadedAt(seoTasks.key)].filter((time) => time !== null);
+  return times.length > 0 ? Math.min(...times) : null;
 }

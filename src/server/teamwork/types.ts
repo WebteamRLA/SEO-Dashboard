@@ -2,6 +2,7 @@
 export interface TeamworkTask {
   id: number;
   name: string;
+  description?: string | null;
   status: string; // "new" | "reopened" | "completed" | ...
   progress: number;
   dueDate: string | null;

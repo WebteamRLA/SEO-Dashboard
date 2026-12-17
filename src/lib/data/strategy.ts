@@ -1,6 +1,6 @@
 import "server-only";
 import { requireSessionUser } from "@/server/auth/session";
-import { fetchRoadmapProject, roadmapSyncedAt } from "@/server/teamwork/client";
+import { fetchRoadmapProject, fetchSeoProjectTasks, roadmapSyncedAt } from "@/server/teamwork/client";
 import { mapRoadmap } from "@/server/teamwork/roadmap-map";
 import type { Strategy } from "@/lib/types";
 
@@ -16,14 +16,17 @@ export interface Roadmap {
 
 /**
  * The SEO roadmap, live from Teamwork's "SEO Roadmap" project: goals are its
- * task lists, strategies its tasks, initiatives their subtasks. Throws when
- * Teamwork cannot be read.
+ * task lists, strategies its tasks, initiatives their subtasks plus the SEO
+ * project's tasks tagged "S <strategy>". Throws when Teamwork cannot be read.
  */
 export async function getRoadmap(): Promise<Roadmap> {
   await requireSessionUser();
-  const project = await fetchRoadmapProject();
+  const [project, seo] = await Promise.all([fetchRoadmapProject(), fetchSeoProjectTasks()]);
   return {
-    strategies: mapRoadmap(project.tasklists, project.tasks, project.baseUrl),
+    strategies: mapRoadmap(project.tasklists, project.tasks, project.baseUrl, {
+      tasks: seo.response.tasks,
+      tags: seo.response.included?.tags ?? {},
+    }),
     projectName: project.projectName,
     projectUrl: project.projectUrl,
     syncedAt: new Date((await roadmapSyncedAt()) ?? Date.now()).toISOString(),

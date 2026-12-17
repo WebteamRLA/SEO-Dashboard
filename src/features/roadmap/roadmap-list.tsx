@@ -408,7 +408,7 @@ export function RoadmapList({
                     ) : null}
                     {open
                       ? group.rows.map((row) => (
-                          <tr key={row.initiative.id} className="border-b border-line-soft transition-colors hover:bg-[#1118270a]">
+                          <tr key={`${row.strategy.id}:${row.initiative.id}`} className="border-b border-line-soft transition-colors hover:bg-[#1118270a]">
                             <td className="py-2.5 pr-3 pl-12">
                               <div className="flex items-start gap-2">
                                 {row.initiative.done ? (

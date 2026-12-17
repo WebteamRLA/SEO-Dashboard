@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descriptionFields, mapRoadmap, type RoadmapTask } from "./roadmap-map";
+import { descriptionFields, mapRoadmap, type RoadmapTask, type TaggedTask } from "./roadmap-map";
 
 const BASE = "https://example.teamwork.com";
 
@@ -131,5 +131,51 @@ describe("mapRoadmap", () => {
   it("falls back to the description's goal when the task list is unknown", () => {
     const [strategy] = mapRoadmap([], [task({ tasklistId: 99, description: "Goal: Organic Traffic" })], BASE);
     expect(strategy!.goal).toBe("Organic Traffic");
+  });
+
+  describe("tasks tagged with a strategy's name", () => {
+    const tags = {
+      "1": { id: 1, name: "S Monthly Blog Posts" },
+      "2": { id: 2, name: "S AEO GEO" },
+      "3": { id: 3, name: "SEOTeam" },
+      "4": { id: 4, name: "Monthly Blog Posts" },
+    };
+    const roadmap = [
+      task({ id: 1, name: "Monthly Blog Posts", description: "Status: In Progress" }),
+      task({ id: 2, name: "AEO/GEO", tasklistId: 11 }),
+      task({ id: 11, name: "Funnel Based Blog Post Creation", parentTaskId: 1 }),
+    ];
+    const map = (tasks: TaggedTask[]) => mapRoadmap(lists, roadmap, BASE, { tasks, tags });
+
+    it("lists them after the strategy's own subtasks, open ones first by due date", () => {
+      const [aeo, blog] = [...map([
+        { ...task({ id: 50, name: "Published post", status: "completed", dueDate: "2026-12-14" }), tagIds: [1] },
+        { ...task({ id: 51, name: "Undated post" }), tagIds: [1] },
+        { ...task({ id: 52, name: "Later post", dueDate: "2026-12-31T00:00:00Z" }), tagIds: [3, 1] },
+        { ...task({ id: 53, name: "Next post", dueDate: "2026-12-17" }), tagIds: [1] },
+      ])].sort((a, b) => a.name.localeCompare(b.name));
+      expect(blog!.initiatives.map((i) => [i.name, i.status])).toEqual([
+        ["Funnel Based Blog Post Creation", "In Progress"],
+        ["Next post", "In Progress"],
+        ["Later post", "In Progress"],
+        ["Undated post", "In Progress"],
+        ["Published post", "Completed"],
+      ]);
+      expect(blog!.initiatives[1]).toMatchObject({ id: "tw-53", dueDate: "2026-12-17", url: `${BASE}/app/tasks/53` });
+      expect(aeo!.initiatives).toEqual([]);
+    });
+
+    it("matches the name whatever its punctuation and case, and only with the S prefix", () => {
+      const strategies = map([
+        { ...task({ id: 60, name: "Schema audit" }), tagIds: [2] },
+        { ...task({ id: 61, name: "No prefix" }), tagIds: [4] },
+        { ...task({ id: 62, name: "Team tag" }), tagIds: [3] },
+        { ...task({ id: 63, name: "No tags" }), tagIds: null },
+      ]);
+      expect(strategies.flatMap((s) => s.initiatives.map((i) => [s.name, i.name]))).toEqual([
+        ["Monthly Blog Posts", "Funnel Based Blog Post Creation"],
+        ["AEO/GEO", "Schema audit"],
+      ]);
+    });
   });
 });
