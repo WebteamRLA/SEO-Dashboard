@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Lead } from "@/lib/types";
-import { contactToPatch, filterLeads, groupByStage, parseDealValue, validateContact } from "./lead-logic";
+import { contactToPatch, filterLeads, formOptions, groupByStage, parseDealValue, validateContact } from "./lead-logic";
 
 function lead(overrides: Partial<Lead> & { id: string }): Lead {
   return {
@@ -27,7 +27,7 @@ function lead(overrides: Partial<Lead> & { id: string }): Lead {
   };
 }
 
-const all = { search: "", source: "all", range: null, stage: "all" };
+const all = { search: "", source: "all", form: "all", range: null, stage: "all" };
 
 describe("filterLeads", () => {
   const leads = [
@@ -53,6 +53,25 @@ describe("filterLeads", () => {
   });
   it("filters by stage", () => {
     expect(ids(filterLeads(leads, { ...all, stage: "won" }))).toEqual(["c"]);
+  });
+});
+
+describe("form filter", () => {
+  const leads = [
+    lead({ id: "a", formName: "Teamwork Pipeline" }),
+    lead({ id: "b", formName: "Contact Us Form" }),
+    lead({ id: "c", formName: null }),
+    lead({ id: "d", formName: "Contact Us Form" }),
+  ];
+
+  it("keeps only leads from the chosen form", () => {
+    const ids = (form: string) => filterLeads(leads, { ...all, form }).map((item) => item.id);
+    expect(ids("all")).toEqual(["a", "b", "c", "d"]);
+    expect(ids("Contact Us Form")).toEqual(["b", "d"]);
+    expect(ids("Teamwork Pipeline")).toEqual(["a"]);
+  });
+  it("offers each form with a lead once, A to Z", () => {
+    expect(formOptions(leads).map((option) => option.value)).toEqual(["Contact Us Form", "Teamwork Pipeline"]);
   });
 });
 

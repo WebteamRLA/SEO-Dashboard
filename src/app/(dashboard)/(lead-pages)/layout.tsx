@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
+import { LeadFiltersProvider } from "@/features/leads/lead-filters";
 import { LeadsProvider } from "@/features/leads/leads-store";
 import { getLeads } from "@/lib/data/leads";
 import type { Lead } from "@/lib/types";
@@ -10,7 +11,8 @@ import { pullLeadColumns } from "@/server/teamwork/lead-cards";
  * The pages that read leads (Overview, Leads, Revenue) share one read-only
  * leads store: website submissions tagged as leads, with each lead's column
  * brought up to date from its Teamwork card. Only these pages load it;
- * the route group adds nothing to the URLs.
+ * the route group adds nothing to the URLs. The Leads filters live here too,
+ * so List and Pipeline keep the same filters when switching between them.
  */
 export default async function LeadPagesLayout({ children }: { children: ReactNode }) {
   let leads: Lead[] = [];
@@ -31,7 +33,7 @@ export default async function LeadPagesLayout({ children }: { children: ReactNod
 
   return (
     <LeadsProvider initialLeads={leads} error={error}>
-      {children}
+      <LeadFiltersProvider>{children}</LeadFiltersProvider>
     </LeadsProvider>
   );
 }

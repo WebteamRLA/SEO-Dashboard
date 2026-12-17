@@ -3,24 +3,22 @@
 import { PeriodLink } from "@/components/layout/period-link";
 import { useMemo, useState, type DragEvent } from "react";
 import { FileInput } from "lucide-react";
-import { ALL, FilterSelect } from "@/components/data/filter-select";
+import { ALL } from "@/components/data/filter-select";
 import { Panel } from "@/components/data/panel";
-import { SearchInput } from "@/components/data/search-input";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { LEAD_COLUMNS, DEFAULT_LEAD_COLUMN, type LeadColumn } from "@/lib/domain/lead-columns";
 import { formatDate } from "@/lib/format";
-import { LEAD_SOURCES, type Lead } from "@/lib/types";
+import type { Lead } from "@/lib/types";
 import type { DateRange } from "@/lib/date-range";
 import { cn } from "@/lib/utils";
 import { LeadDrawer, openLeadOnClick } from "./lead-drawer";
-import { filterLeads } from "./lead-logic";
+import { LeadFilterBar, useFilteredLeads } from "./lead-filters";
 import { LeadSummary } from "./lead-summary";
-import { ACTIVE_FILTER_CLASS, ClearFiltersButton, LeadCardMenu, LeadViewSwitch, plural, SourceIcon } from "./lead-ui";
+import { LeadCardMenu, LeadViewSwitch, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
 
-const SOURCE_OPTIONS = LEAD_SOURCES.map((source) => ({ value: source, label: source }));
 /** The drag payload's type, so drops from elsewhere (files, text) are ignored. */
 const DRAG_TYPE = "application/x-rla-lead";
 
@@ -32,13 +30,9 @@ const DRAG_TYPE = "application/x-rla-lead";
  */
 export function LeadPipeline({ range, periodText }: { range: DateRange; periodText: string }) {
   const { leads, error, moveLead, deleteLead, addToTeamwork } = useLeads();
-  const [search, setSearch] = useState("");
-  const [source, setSource] = useState(ALL);
-
-  const visible = useMemo(
-    () => filterLeads(leads, { search, source, range: null, stage: ALL }),
-    [leads, search, source],
-  );
+  const { rows: visible, stage } = useFilteredLeads(leads, null);
+  // A chosen stage shows just its column.
+  const columns = stage === ALL ? LEAD_COLUMNS : LEAD_COLUMNS.filter((column) => column.id === stage);
   const byColumn = useMemo(() => {
     const groups = new Map<string, Lead[]>(LEAD_COLUMNS.map((column) => [column.id, []]));
     for (const lead of visible) {
@@ -47,7 +41,6 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
     }
     return groups;
   }, [visible]);
-  const filtered = search.trim() !== "" || source !== ALL;
 
   return (
     <PageBody>
@@ -69,28 +62,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
           </>
         }
         flush
-        toolbar={
-          <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:items-center">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search lead, contact or email" />
-            <FilterSelect
-              label="Filter by source"
-              allLabel="All sources"
-              value={source}
-              options={SOURCE_OPTIONS}
-              onChange={setSource}
-              className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
-            />
-            {filtered ? (
-              <ClearFiltersButton
-                onClick={() => {
-                  setSearch("");
-                  setSource(ALL);
-                }}
-              />
-            ) : null}
-            <span className="text-xs text-ink-quiet sm:ml-auto">{plural(visible.length, "lead")}</span>
-          </div>
-        }
+        toolbar={<LeadFilterBar leads={leads} shown={visible.length} />}
       >
         {error ? (
           <PipelineUnavailable message={error} />
@@ -103,7 +75,7 @@ export function LeadPipeline({ range, periodText }: { range: DateRange; periodTe
             className="scroll-thin relative overflow-x-auto overflow-y-hidden rounded-b-xl px-5 pt-4 pb-5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
           >
             <div className="flex w-max items-start gap-4">
-              {LEAD_COLUMNS.map((column) => (
+              {columns.map((column) => (
                 <BoardColumn
                   key={column.id}
                   column={column}

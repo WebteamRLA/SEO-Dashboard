@@ -4,8 +4,10 @@ import { PIPELINE_STAGES } from "@/lib/types";
 
 export interface InboxFilters {
   search: string;
-  /** A lead source, or "all". */
+  /** A traffic source (how the person found RLA), or "all". */
   source: string;
+  /** A form name, or "all". */
+  form: string;
   /** Only leads added in this period (the topbar date range). Null for every lead. */
   range: DateRange | null;
   /** A pipeline stage, or "all". */
@@ -24,10 +26,18 @@ export function filterLeads(leads: readonly Lead[], filters: InboxFilters): Lead
       if (!haystack.includes(query)) return false;
     }
     if (filters.source !== "all" && lead.attribution.source !== filters.source) return false;
+    if (filters.form !== "all" && lead.formName !== filters.form) return false;
     if (filters.stage !== "all" && lead.stage !== filters.stage) return false;
     if (filters.range && !isWithin(lead.submittedAt, filters.range)) return false;
     return true;
   });
+}
+
+/** The "All forms" filter's options: every form with a lead, A to Z, as on Submissions. Teamwork cards are "Teamwork Pipeline". */
+export function formOptions(leads: readonly Lead[]): { value: string; label: string }[] {
+  return [...new Set(leads.flatMap((lead) => (lead.formName ? [lead.formName] : [])))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => ({ value: name, label: name }));
 }
 
 export interface StageColumn {

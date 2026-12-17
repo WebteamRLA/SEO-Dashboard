@@ -1,27 +1,22 @@
 "use client";
 
 import { PeriodLink } from "@/components/layout/period-link";
-import { useMemo, useState } from "react";
 import { ChevronRight, FileInput } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/data/data-table";
-import { ALL, FilterSelect } from "@/components/data/filter-select";
 import { Panel } from "@/components/data/panel";
-import { SearchInput } from "@/components/data/search-input";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
 import { formatDate } from "@/lib/format";
-import { LEAD_SOURCES, type Lead } from "@/lib/types";
+import type { Lead } from "@/lib/types";
 import type { DateRange } from "@/lib/date-range";
 import { LeadDrawer, openLead, openLeadOnClick } from "./lead-drawer";
-import { filterLeads } from "./lead-logic";
+import { LeadFilterBar, useFilteredLeads } from "./lead-filters";
 import { LeadSummary } from "./lead-summary";
 import { LEAD_COLUMNS, leadColumn } from "@/lib/domain/lead-columns";
-import { ACTIVE_FILTER_CLASS, ClearFiltersButton, ColumnPill, LeadViewSwitch, plural, SourceIcon } from "./lead-ui";
+import { ColumnPill, LeadViewSwitch, SourceIcon } from "./lead-ui";
 import { useLeads } from "./leads-store";
 import { PipelineUnavailable } from "./pipeline-unavailable";
 
-const SOURCE_OPTIONS = LEAD_SOURCES.map((source) => ({ value: source, label: source }));
-const STAGE_OPTIONS = LEAD_COLUMNS.map((column) => ({ value: column.id, label: column.name }));
 const columnOf = (lead: Lead) => leadColumn(lead.submission?.columnId);
 
 const COLUMNS: Column<Lead>[] = [
@@ -113,24 +108,7 @@ const COLUMNS: Column<Lead>[] = [
 /** The list follows the topbar date range: only leads sent in `range` are shown. */
 export function LeadInbox({ range, periodText }: { range: DateRange; periodText: string }) {
   const { leads, error } = useLeads();
-  const [search, setSearch] = useState("");
-  const [source, setSource] = useState(ALL);
-  const [stage, setStage] = useState(ALL);
-
-  const rows = useMemo(
-    () =>
-      filterLeads(leads, { search, source, range, stage: ALL }).filter(
-        (lead) => stage === ALL || columnOf(lead).id === stage,
-      ),
-    [leads, search, source, range, stage],
-  );
-
-  const filtered = search.trim() !== "" || source !== ALL || stage !== ALL;
-  function clearFilters() {
-    setSearch("");
-    setSource(ALL);
-    setStage(ALL);
-  }
+  const { rows, filtered } = useFilteredLeads(leads, range);
 
   return (
     <PageBody>
@@ -152,29 +130,7 @@ export function LeadInbox({ range, periodText }: { range: DateRange; periodText:
           </>
         }
         flush
-        toolbar={
-          <div className="flex flex-col flex-wrap gap-2 sm:flex-row sm:items-center">
-            <SearchInput value={search} onChange={setSearch} placeholder="Search lead, contact or email" />
-            <FilterSelect
-              label="Filter by source"
-              allLabel="All sources"
-              value={source}
-              options={SOURCE_OPTIONS}
-              onChange={setSource}
-              className={source !== ALL ? ACTIVE_FILTER_CLASS : undefined}
-            />
-            <FilterSelect
-              label="Filter by pipeline stage"
-              allLabel="All stages"
-              value={stage}
-              options={STAGE_OPTIONS}
-              onChange={setStage}
-              className={stage !== ALL ? ACTIVE_FILTER_CLASS : undefined}
-            />
-            {filtered ? <ClearFiltersButton onClick={clearFilters} /> : null}
-            <span className="text-xs text-ink-quiet sm:ml-auto">{plural(rows.length, "lead")}</span>
-          </div>
-        }
+        toolbar={<LeadFilterBar leads={leads} shown={rows.length} />}
       >
         {error ? <PipelineUnavailable message={error} /> : null}
         <DataTable
