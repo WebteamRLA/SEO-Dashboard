@@ -141,7 +141,7 @@ function AchievedBadge({ strategy, className }: { strategy: Strategy; className?
   );
 }
 
-/** The strategy's progress in Teamwork. */
+/** Share of the strategy’s initiatives that are completed. */
 function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?: string }) {
   return (
     <LabelledPercent
@@ -149,7 +149,7 @@ function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?
       meterLabel={`${strategy.name}: task done`}
       percent={strategy.workProgress}
       good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
-      empty="Not reported"
+      empty="No initiatives"
       className={className}
     />
   );
@@ -226,7 +226,7 @@ function StrategyDrawer({
 
             <DetailSection title="Work done">
               <div className="flex flex-col gap-1.5">
-                <span className="text-sm text-ink tabular-nums">{strategy.workProgress === null ? "Not reported" : `${strategy.workProgress}% done`}</span>
+                <span className="text-sm text-ink tabular-nums">{strategy.workProgress === null ? "No initiatives" : `${strategy.workProgress}% done`}</span>
                 {strategy.workProgress !== null ? (
                   <Meter label={`${strategy.name}: work done`} percent={strategy.workProgress} tone={barKind(strategy.status) === "done" ? "good" : "info"} />
                 ) : null}

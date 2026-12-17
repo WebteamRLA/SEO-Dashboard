@@ -130,6 +130,31 @@ export function setQuestion(config: AiVisibilityConfig, tool: string, rawText: s
   return { ok: true, config: { ...config, questions }, question };
 }
 
+export type CompetitorEdit = { ok: true; config: AiVisibilityConfig; competitor: Company } | { ok: false; error: string };
+
+/**
+ * Adds a competitor to the ones every answer is read for. The name alone is
+ * enough; a domain makes a link to their site count as a mention too. Aliases
+ * are set in Settings › AI visibility. Past checks keep the list they were read with.
+ */
+export function addCompetitor(config: AiVisibilityConfig, rawName: string, rawDomain: string): CompetitorEdit {
+  const name = clean(rawName, MAX_NAME_CHARS);
+  if (!name) return { ok: false, error: "Type a competitor’s name first." };
+  if (name.toLowerCase() === config.brand.name.toLowerCase()) {
+    return { ok: false, error: `${config.brand.name} is the company being tracked, not a competitor.` };
+  }
+  if (config.competitors.some((company) => company.name.toLowerCase() === name.toLowerCase())) {
+    return { ok: false, error: `${name} is already on the list.` };
+  }
+  if (config.competitors.length >= MAX_COMPETITORS) {
+    return { ok: false, error: `At most ${MAX_COMPETITORS} competitors can be tracked. Remove one in Settings › AI visibility first.` };
+  }
+  const domain = bareDomain(rawDomain);
+  if (rawDomain.trim() && !domain) return { ok: false, error: "That domain does not look right. Use a form like simpletiger.com." };
+  const competitor: Company = { name, aliases: [], domain };
+  return { ok: true, config: { ...config, competitors: [...config.competitors, competitor] }, competitor };
+}
+
 /**
  * The starting settings until someone edits them in Settings › AI visibility:
  * one question per AI tool that a SaaS or ConTech buyer would ask when looking
@@ -154,6 +179,119 @@ export const DEFAULT_AI_VISIBILITY_CONFIG: AiVisibilityConfig = parseAiVisibilit
     { tool: "google-ai", text: "What is the best SEO agency for SaaS companies?" },
   ],
 })!;
+
+// ---------------------------------------------------------------------------
+// Drafting the questions from Search Console
+// ---------------------------------------------------------------------------
+
+/** One question per AI tool, so a draft is only usable when it has this many. */
+export const GENERATED_QUESTION_COUNT = AI_TOOL_IDS.length;
+
+/** A Search Console query with the demand behind it. */
+export interface DraftKeyword {
+  query: string;
+  clicks: number;
+  impressions: number;
+}
+
+/** DataForSEO refuses a user_prompt longer than this, through treg as well. */
+export const MAX_PROMPT_CHARS = 500;
+/** Each query is cut to this before it goes in, so one long one cannot crowd out the rest. */
+const MAX_KEYWORD_CHARS = 60;
+
+/**
+ * What the AI tool is asked to write the buyer questions from: the busiest
+ * Search Console queries of the last 30 days, and the brand it must not name.
+ * Only as many queries as the 500-character limit leaves room for, busiest
+ * first. Pure, so the wording is testable without calling anyone.
+ */
+export function buildQuestionPrompt(keywords: readonly DraftKeyword[], brand: Company): string {
+  const instruction =
+    `Write ${GENERATED_QUESTION_COUNT} short, different questions a buyer would ask an AI assistant ` +
+    `when choosing a company to hire for this work. Name no company. ` +
+    `Reply with only a JSON array of ${GENERATED_QUESTION_COUNT} strings.`;
+  const opening = `Searches that bring buyers to ${brand.name}: `;
+  const budget = MAX_PROMPT_CHARS - opening.length - instruction.length - 2; // ". " between the list and the instruction
+
+  const queries: string[] = [];
+  let used = 0;
+  for (const row of [...keywords].sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)) {
+    const query = row.query.trim().slice(0, MAX_KEYWORD_CHARS);
+    if (!query) continue;
+    const cost = query.length + (queries.length > 0 ? 2 : 0); // ", " between queries
+    if (used + cost > budget) break;
+    queries.push(query);
+    used += cost;
+  }
+  return queries.length > 0 ? `${opening}${queries.join(", ")}. ${instruction}` : instruction;
+}
+
+const LEADING_MARK = /^[-*\u2022\s]*\d*[.)]?\s*/;
+const WRAPPING_QUOTES = /^["\u201c\u201d'\u2018\u2019]+|["\u201c\u201d'\u2018\u2019]+$/g;
+
+/**
+ * The questions out of an AI tool's reply: a JSON array when it obeyed, else
+ * the numbered or bulleted lines it wrote instead. Cleaned, de-duplicated
+ * (ignoring case) and cut to length, in the order given.
+ */
+export function parseGeneratedQuestions(reply: string): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const take = (value: unknown) => {
+    if (typeof value !== "string") return;
+    const text = clean(value.replace(LEADING_MARK, "").replace(WRAPPING_QUOTES, ""), MAX_QUESTION_CHARS);
+    const key = text.toLowerCase();
+    if (text && !seen.has(key)) {
+      seen.add(key);
+      found.push(text);
+    }
+  };
+
+  const json = reply.match(/\[[\s\S]*\]/);
+  if (json) {
+    try {
+      const parsed: unknown = JSON.parse(json[0]);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) take(typeof item === "string" ? item : (item as { question?: unknown })?.question);
+        if (found.length > 0) return found;
+      }
+    } catch {
+      // Not JSON after all: read the lines instead.
+    }
+  }
+  for (const line of reply.split(/\r?\n/)) {
+    if (/^\s*(?:[-*\u2022]|\d+[.)])\s+/.test(line) || /\?\s*$/.test(line)) take(line);
+  }
+  return found;
+}
+
+export type DraftEdit = { ok: true; config: AiVisibilityConfig; questions: BuyerQuestion[] } | { ok: false; error: string };
+
+/**
+ * Puts drafted questions in place of the current ones, one per AI tool in
+ * AI_TOOLS order. All or nothing: a short draft is refused rather than leaving
+ * some tools on a new question and some on their old one.
+ */
+export function setGeneratedQuestions(config: AiVisibilityConfig, texts: readonly string[]): DraftEdit {
+  const usable: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of texts) {
+    const text = clean(raw, MAX_QUESTION_CHARS);
+    const key = text.toLowerCase();
+    if (text && !seen.has(key)) {
+      seen.add(key);
+      usable.push(text);
+    }
+  }
+  if (usable.length < GENERATED_QUESTION_COUNT) {
+    return { ok: false, error: `The AI tool wrote ${usable.length} usable questions, not ${GENERATED_QUESTION_COUNT}. Try again.` };
+  }
+  const questions = AI_TOOL_IDS.map((tool, index): BuyerQuestion => {
+    const text = usable[index]!;
+    return { id: questionId(text), text, tool };
+  });
+  return { ok: true, config: { ...config, questions }, questions };
+}
 
 // ---------------------------------------------------------------------------
 // Reading an answer

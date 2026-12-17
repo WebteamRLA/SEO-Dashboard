@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 import {
+  addCompetitor,
   AI_TOOL_IDS,
   buildAiVisibilityView,
+  buildQuestionPrompt,
   DEFAULT_AI_VISIBILITY_CONFIG,
   expectedCheckCost,
+  GENERATED_QUESTION_COUNT,
+  MAX_COMPETITORS,
+
+  MAX_PROMPT_CHARS,
   mentions,
   ownPage,
   parseAiVisibilityConfig,
+  parseGeneratedQuestions,
   questionId,
   readAnswer,
   readStoredResult,
+  setGeneratedQuestions,
   setQuestion,
   type AiCheckResult,
   type AiCheckResultV1,
@@ -256,5 +264,116 @@ describe("expectedCheckCost", () => {
 
   it("does not go by a check of all 50 questions", () => {
     expect(expectedCheckCost([{ cost: 4.28, result: old }], questions)).toBeNull();
+  });
+});
+
+describe("addCompetitor", () => {
+  const config = DEFAULT_AI_VISIBILITY_CONFIG;
+
+  it("adds a named competitor with its domain, keeping the ones already tracked", () => {
+    const edit = addCompetitor(config, "  Single  Grain ", "https://www.Single-Grain.com/pricing");
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.competitor).toEqual({ name: "Single Grain", aliases: [], domain: "single-grain.com" });
+    expect(edit.config.competitors).toEqual([...config.competitors, edit.competitor]);
+  });
+
+  it("takes a competitor with no domain", () => {
+    const edit = addCompetitor(config, "Single Grain", "   ");
+    expect(edit.ok && edit.competitor.domain).toBeNull();
+  });
+
+  it("refuses an empty name, the brand, one already tracked, and a domain that is not one", () => {
+    expect(addCompetitor(config, "   ", "")).toMatchObject({ ok: false });
+    expect(addCompetitor(config, "right left agency", "")).toMatchObject({ ok: false });
+    expect(addCompetitor(config, "SimpleTiger", "")).toMatchObject({ ok: false });
+    expect(addCompetitor(config, "Single Grain", "not a domain")).toMatchObject({ ok: false });
+  });
+
+  it("refuses to go past the limit", () => {
+    const names = ["A", "B", "C", "D", "E", "F", "G"];
+    let full = { ...config, competitors: [] as typeof config.competitors };
+    for (const name of names) {
+      const edit = addCompetitor(full, name, "");
+      if (edit.ok) full = edit.config;
+    }
+    expect(full.competitors).toHaveLength(MAX_COMPETITORS);
+    expect(addCompetitor(full, "Another", "")).toMatchObject({ ok: false });
+  });
+});
+
+describe("buildQuestionPrompt", () => {
+  const keywords = [
+    { query: "saas seo agency", clicks: 4, impressions: 900 },
+    { query: "construction software marketing", clicks: 1, impressions: 120 },
+  ];
+
+  it("lists the busiest queries first and tells the tool not to name a company", () => {
+    const prompt = buildQuestionPrompt(keywords, BRAND);
+    expect(prompt.indexOf("saas seo agency")).toBeLessThan(prompt.indexOf("construction software marketing"));
+    expect(prompt).toContain(BRAND.name);
+    expect(prompt).toContain("Name no company.");
+  });
+
+  it("never goes past the limit DataForSEO accepts, however many queries there are", () => {
+    const many = Array.from({ length: 200 }, (_, i) => ({ query: `a very long search phrase number ${i} about agencies`, clicks: i, impressions: i }));
+    const prompt = buildQuestionPrompt(many, BRAND);
+    expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
+    // The busiest query still makes it in.
+    expect(prompt).toContain("number 199");
+  });
+
+  it("still asks the question when there are no queries to show", () => {
+    const prompt = buildQuestionPrompt([], BRAND);
+    expect(prompt.length).toBeLessThanOrEqual(MAX_PROMPT_CHARS);
+    expect(prompt).toContain("JSON array");
+  });
+});
+
+describe("parseGeneratedQuestions", () => {
+  it("reads a JSON array, even with words around it", () => {
+    const reply = 'Here you go:\n["Best SEO agency for SaaS?", "Who should a ConTech firm hire?"]\nHope that helps.';
+    expect(parseGeneratedQuestions(reply)).toEqual(["Best SEO agency for SaaS?", "Who should a ConTech firm hire?"]);
+  });
+
+  it("falls back to numbered or bulleted lines, stripping the marker and quotes", () => {
+    const reply = '1. "Best SEO agency for SaaS?"\n2. Who should a ConTech firm hire?\n- Top PPC agency for B2B?';
+    expect(parseGeneratedQuestions(reply)).toEqual([
+      "Best SEO agency for SaaS?",
+      "Who should a ConTech firm hire?",
+      "Top PPC agency for B2B?",
+    ]);
+  });
+
+  it("drops repeats, ignoring case, and gives nothing for an empty reply", () => {
+    expect(parseGeneratedQuestions('["Best SEO agency?", "BEST seo AGENCY?"]')).toEqual(["Best SEO agency?"]);
+    expect(parseGeneratedQuestions("")).toEqual([]);
+  });
+});
+
+describe("setGeneratedQuestions", () => {
+  const config = DEFAULT_AI_VISIBILITY_CONFIG;
+  const five = ["One?", "Two?", "Three?", "Four?", "Five?"];
+
+  it("gives each AI tool one question, in tool order", () => {
+    const edit = setGeneratedQuestions(config, five);
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    expect(edit.questions.map((question) => question.tool)).toEqual([...AI_TOOL_IDS]);
+    expect(edit.questions.map((question) => question.text)).toEqual(five);
+    expect(edit.config.questions).toEqual(edit.questions);
+    // The brand and competitors are left alone.
+    expect(edit.config.competitors).toEqual(config.competitors);
+  });
+
+  it("refuses a short draft rather than changing only some tools", () => {
+    expect(setGeneratedQuestions(config, five.slice(0, 4))).toMatchObject({ ok: false });
+    expect(setGeneratedQuestions(config, ["Same?", "same?", "SAME?", "Other?", "More?"])).toMatchObject({ ok: false });
+    expect(setGeneratedQuestions(config, five.slice(0, 4))).toMatchObject({ ok: false });
+  });
+
+  it("ignores extra questions past one per tool", () => {
+    const edit = setGeneratedQuestions(config, [...five, "Sixth?"]);
+    expect(edit.ok && edit.questions).toHaveLength(GENERATED_QUESTION_COUNT);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Strategy, StrategyInitiative } from "@/lib/types";
-import { DEFAULT_ROADMAP_COLUMNS, groupInitiatives, initiativeRows, readColumns, readGroupBy } from "./roadmap-view";
+import { DEFAULT_ROADMAP_COLUMNS, groupInitiatives, initiativeRows, readColumns, readGroupBy, rowsDone } from "./roadmap-view";
 
 function initiative(id: string, status = "Planned"): StrategyInitiative {
   return { id, name: id, done: status === "Completed", status, startDate: null, dueDate: null, url: null };
@@ -89,5 +89,16 @@ describe("saved view choices", () => {
     expect(readGroupBy("owner")).toBe("status");
     expect(readGroupBy("none")).toBe("status");
     expect(readGroupBy("status")).toBe("status");
+  });
+});
+
+describe("rowsDone", () => {
+  it("counts the completed share of a goal’s initiatives, and nothing when it has none", () => {
+    const rows = initiativeRows([
+      strategy({ id: "a", initiatives: [initiative("1", "Completed"), initiative("2")] }),
+      strategy({ id: "b", sortOrder: 1, initiatives: [initiative("3", "Completed"), initiative("4"), initiative("5")] }),
+    ]);
+    expect(rowsDone(rows)).toBe(40);
+    expect(rowsDone([])).toBeNull();
   });
 });

@@ -23,24 +23,21 @@ import {
   readGroupBy,
   ROADMAP_COLUMNS,
   ROADMAP_GROUP_BY,
+  rowsDone,
   type InitiativeRow,
   type RoadmapColumn,
   type RoadmapGroupBy,
   type RowGroup,
 } from "@/lib/domain/roadmap-view";
-import { goalAchievement, reviewState } from "@/lib/domain/strategy";
+import { reviewState } from "@/lib/domain/strategy";
 import { formatDate, formatNumber } from "@/lib/format";
 import type { Strategy } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { barKind, GroupChevron, GoalProgressSummary, PercentCell, statusTone } from "./roadmap-parts";
+import { barKind, GroupChevron, PercentCell, statusTone } from "./roadmap-parts";
 
 const PREFS_KEY = "rla.roadmap.list";
 
 type OpenStrategy = (id: string) => void;
-
-function achievedOf(strategy: Strategy): number | null {
-  return strategy.kpiTarget ? goalAchievement(strategy.kpiTarget, strategy.kpiCurrent) : null;
-}
 
 /** A date, in red with "overdue" once it has passed on something not finished. */
 function DateCell({ date, today, finished }: { date: string | null; today: string; finished: boolean }) {
@@ -83,19 +80,6 @@ function cell(column: RoadmapColumn, row: InitiativeRow, today: string, onOpen: 
       return <DateCell date={initiative.startDate} today={today} finished />;
     case "due":
       return <DateCell date={initiative.dueDate} today={today} finished={initiative.done} />;
-    case "achieved": {
-      const achieved = achievedOf(strategy);
-      return <PercentCell label={`${strategy.name}: goal achieved`} percent={achieved} good={(achieved ?? 0) >= 100} empty={strategy.kpiTarget ? "Not recorded" : "No KPI"} />;
-    }
-    case "workDone":
-      return (
-        <PercentCell
-          label={`${strategy.name}: task done`}
-          percent={strategy.workProgress}
-          good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
-          empty="Not reported"
-        />
-      );
     case "owner":
       return <span className="block truncate text-ink-body">{strategy.owner ?? "—"}</span>;
     case "nextReview":
@@ -104,20 +88,16 @@ function cell(column: RoadmapColumn, row: InitiativeRow, today: string, onOpen: 
 }
 
 const COLUMN_CLASS: Record<RoadmapColumn, string> = {
-  strategy: "w-[200px] max-w-[200px]",
-  goal: "w-[170px] max-w-[170px]",
-  goalType: "w-[110px]",
-  start: "w-[120px]",
-  due: "w-[120px]",
-  achieved: "w-[130px]",
-  workDone: "w-[130px]",
-  owner: "w-[150px] max-w-[150px]",
-  nextReview: "w-[120px]",
+  strategy: "w-[180px] max-w-[180px]",
+  goal: "w-[150px] max-w-[150px]",
+  goalType: "w-[100px]",
+  start: "w-[110px]",
+  due: "w-[110px]",
+  owner: "w-[140px] max-w-[140px]",
+  nextReview: "w-[110px]",
 };
 
 const COLUMN_HINT: Partial<Record<RoadmapColumn, string>> = {
-  achieved: "How much of its strategy's KPI target is reached",
-  workDone: "Its strategy's progress in Teamwork",
   owner: "Its strategy's owner",
   nextReview: "Its strategy's next review",
 };
@@ -163,7 +143,6 @@ function GroupHeader({
   let body: ReactNode;
   if (groupBy === "strategy" && group.strategy) {
     const strategy = group.strategy;
-    const achieved = achievedOf(strategy);
     body = (
       <>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -175,16 +154,12 @@ function GroupHeader({
         </div>
         <div className="flex items-center gap-5">
           <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-ink-quiet">Goal achieved</span>
-            <PercentCell label={`${strategy.name}: goal achieved`} percent={achieved} good={(achieved ?? 0) >= 100} empty={strategy.kpiTarget ? "Not recorded" : "No KPI"} />
-          </div>
-          <div className="flex flex-col gap-0.5">
             <span className="text-[11px] font-medium text-ink-quiet">Task done</span>
             <PercentCell
               label={`${strategy.name}: task done`}
               percent={strategy.workProgress}
               good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
-              empty="Not reported"
+              empty="No initiatives"
             />
           </div>
           <Button variant="ghost" size="sm" className="text-ink-body" onClick={() => onOpen(strategy.id)}>
@@ -197,6 +172,8 @@ function GroupHeader({
     );
   } else if (groupBy === "goal" && group.goal) {
     const goal = group.goal;
+    // Across every strategy of the goal, so it reads the same way as a strategy’s own Task done.
+    const done = rowsDone(group.rows);
     body = (
       <>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -205,7 +182,10 @@ function GroupHeader({
             {formatNumber(goal.strategies.length)} {goal.strategies.length === 1 ? "strategy" : "strategies"} · {count}
           </span>
         </div>
-        <GoalProgressSummary group={goal} compact />
+        <div className="flex flex-col gap-0.5">
+          <span className="text-[11px] font-medium text-ink-quiet">Task done</span>
+          <PercentCell label={`${goal.goal}: task done`} percent={done} good={(done ?? 0) >= 100} empty="No initiatives" />
+        </div>
       </>
     );
   } else {
@@ -359,10 +339,10 @@ export function RoadmapList({
     <div>
       <Toolbar groupBy={groupBy} columns={columns} total={total} onGroupBy={changeGroupBy} onColumns={changeColumns} />
       <div role="region" aria-label="Initiatives, scroll sideways on small screens" tabIndex={0} className="scroll-thin overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-        <table className="w-full min-w-[720px] border-collapse text-[13px]">
+        <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
           <thead>
             <tr className="border-b border-border bg-[#F9FAFB] text-left text-xs font-medium text-ink-quiet dark:bg-muted/40">
-              <th scope="col" className="min-w-[260px] px-5 py-2 font-medium">
+              <th scope="col" className="px-5 py-2 font-medium">
                 Initiative
               </th>
               <th scope="col" className="w-[150px] px-3 py-2 font-medium">

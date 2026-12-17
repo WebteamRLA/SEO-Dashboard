@@ -117,6 +117,17 @@ function toInitiative(task: RoadmapTask, strategyStatus: string, baseUrl: string
 }
 
 /**
+ * How far a strategy has got: the share of its initiatives that are completed,
+ * so the figure always agrees with the initiatives listed under it. A strategy
+ * with no initiatives has nothing to count and reports nothing, unless Teamwork
+ * has the strategy itself completed.
+ */
+function workDoneOf(initiatives: readonly StrategyInitiative[], done: boolean): number | null {
+  if (initiatives.length === 0) return done ? 100 : null;
+  return Math.round((initiatives.filter((initiative) => initiative.done).length / initiatives.length) * 100);
+}
+
+/**
  * The strategies of the roadmap project, goal by goal in task-list order, then
  * in Teamwork's order within each goal. Task lists without tasks (such as
  * "General tasks") have no strategies and so no goal.
@@ -143,7 +154,6 @@ export function mapRoadmap(
     const status = done ? "Completed" : fields.status || "Not set";
     const initiatives = (tagged.get(nameKey(task.name)) ?? []).map((item) => toInitiative(item, status, baseUrl));
     const days = fields["timeline days"] ? Number.parseInt(fields["timeline days"], 10) : Number.NaN;
-    const progress = typeof task.progress === "number" && Number.isFinite(task.progress) ? Math.min(100, Math.max(0, Math.round(task.progress))) : null;
     return {
       id: `tw-${task.id}`,
       sortOrder: index,
@@ -159,7 +169,7 @@ export function mapRoadmap(
       kpiCurrent: fields["kpi current"] ?? null,
       kpiUnit: fields["kpi unit"] ?? null,
       owner: fields["owner team"] ?? fields.owner ?? null,
-      workProgress: done ? 100 : progress,
+      workProgress: workDoneOf(initiatives, done),
       status,
       taskUrl: taskLink(baseUrl, task.id),
       updatedAt: task.updatedAt ?? "",

@@ -77,6 +77,18 @@ export function requestFor(tool: AiToolId, question: string, model: string | nul
   }
 }
 
+/**
+ * A plain Claude completion, used to draft the buyer questions from Search
+ * Console. No web search: it answers from the prompt alone, which is both
+ * cheaper and what drafting needs.
+ */
+export function draftRequest(prompt: string, model: string | null): DataForSeoRequest {
+  return {
+    path: `${LLM}/claude/llm_responses/live`,
+    body: [{ user_prompt: prompt, model_name: model ?? FALLBACK_MODEL.claude, web_search: false }],
+  };
+}
+
 export class DataForSeoError extends Error {
   constructor(message: string) {
     super(message);

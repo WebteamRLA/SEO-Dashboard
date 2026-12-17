@@ -89,7 +89,7 @@ describe("mapRoadmap", () => {
       kpiCurrent: "4",
       kpiUnit: "leads/month",
       owner: "Dev + SEO",
-      workProgress: 30,
+      workProgress: 0,
       status: "In Progress",
       startDate: "2026-05-18",
       endDate: "2026-08-18",
@@ -108,7 +108,9 @@ describe("mapRoadmap", () => {
         url: `${BASE}/app/tasks/11`,
       },
     ]);
-    expect(magnet).toMatchObject({ priority: "Other", status: "Not set", initiatives: [] });
+    // Task done counts initiatives, not the percentage typed on the Teamwork task.
+    expect(magnet).toMatchObject({ priority: "Other", status: "Not set", initiatives: [], workProgress: null });
+    expect(cro!.workProgress).toBe(50);
     expect(cro!.initiatives.map((i) => [i.name, i.done, i.status])).toEqual([
       ["CTAs improvement", false, "In Progress"],
       ["Landing Pages Improvements", true, "Completed"],

@@ -11,7 +11,7 @@ import {
 import { createDb, releaseDb } from "@/server/db/client";
 import { describeError } from "@/server/log";
 import { getAiCheckAccess, getAiVisibilityConfig, type AiCheckAccess } from "./config";
-import { DataForSeoError, modelsPath, parseAnswer, pickModel, requestFor } from "./dataforseo";
+import { DataForSeoError, draftRequest, modelsPath, parseAnswer, pickModel, requestFor } from "./dataforseo";
 
 /**
  * Runs the AI visibility check and stores it as an AiVisibilityRun. Called by
@@ -120,6 +120,18 @@ async function call(access: AiCheckAccess, method: "GET" | "POST", path: string,
     const micro = Number(response.headers.get("x-treg-cost-micro"));
     return { body: json, charged: access.via === "treg" && Number.isFinite(micro) ? micro / 1_000_000 : null };
   }
+}
+
+/**
+ * Asks Claude to draft the buyer questions and gives back what it wrote. One
+ * call, billed like any other; it stores nothing and runs no check.
+ */
+export async function askForDraft(access: AiCheckAccess, prompt: string): Promise<{ reply: string; cost: number }> {
+  const model = pickModel("claude", (await call(access, "GET", modelsPath("claude"), undefined, 20_000).catch(() => null))?.body ?? null);
+  const request = draftRequest(prompt, model);
+  const response = await call(access, "POST", request.path, request.body);
+  const parsed = parseAnswer("claude", response.body);
+  return { reply: parsed.text, cost: response.charged ?? parsed.cost };
 }
 
 /** Asks one tool its one question. */

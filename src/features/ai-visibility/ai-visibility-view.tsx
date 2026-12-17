@@ -14,7 +14,9 @@ import { formatDayShort, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tileChange } from "@/features/traffic/delta";
 import { shortenMiddle } from "@/features/traffic/paths";
+import { AddCompetitor } from "./add-competitor";
 import { ChangeQuestion } from "./change-question";
+import { GenerateQuestionsButton } from "./generate-questions-button";
 import { ToolLogo } from "./tool-logo";
 
 /** "+3" against the baseline check, or why there is nothing to compare. */
@@ -213,6 +215,7 @@ export function AiVisibilityView({
                 ))}
               </div>
             </ScrollTable>
+            {data.canEditConfig ? <AddCompetitor tracked={data.competitors} pending={data.pendingCompetitors} canRun={data.canRun} /> : null}
           </Panel>
 
           <Panel
@@ -220,18 +223,7 @@ export function AiVisibilityView({
             id="buyer-questions"
             title="Buyer questions"
             description={`One question for each AI tool, and who gets named · Latest check ${formatDayShort(snapshot.date)} · Select a question to read the answer`}
-            actions={
-              <span className="flex items-center gap-3 text-xs text-ink-quiet">
-                <span className="flex items-center gap-1.5">
-                  <RecommendedMark />
-                  {brand} named
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <NotMentionedMark />
-                  Not mentioned
-                </span>
-              </span>
-            }
+            actions={data.canEditConfig ? <GenerateQuestionsButton account={data.charge.account} disabled={!data.connected || data.running} /> : null}
           >
             <ScrollTable minWidth={700}>
               <div role="table" aria-label="Buyer questions">
@@ -306,7 +298,7 @@ export function AiVisibilityView({
                 })}
               </div>
             </ScrollTable>
-            {data.canEditQuestions ? <ChangeQuestion pending={data.pendingQuestions} canRun={data.canRun} /> : null}
+            {data.canEditConfig ? <ChangeQuestion pending={data.pendingQuestions} canRun={data.canRun} /> : null}
           </Panel>
 
           <Panel flush title="Pages AI tools cite" description={`Pages on the site that AI answers link to as a source · Latest check ${formatDayShort(snapshot.date)}`}>

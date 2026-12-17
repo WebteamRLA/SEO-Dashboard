@@ -33,10 +33,14 @@ export interface AiVisibilityData {
   canRun: boolean;
   /** What "Run check now" will charge, for its warning. */
   charge: CheckCharge;
-  /** Admins and managers may change the buyer questions. */
-  canEditQuestions: boolean;
+  /** Admins and managers may change the buyer questions and competitors. */
+  canEditConfig: boolean;
   /** Saved questions the check on show did not ask (changed since), in tool order. */
   pendingQuestions: BuyerQuestion[];
+  /** Competitors saved since the check on show, so the table has no row for them yet. */
+  pendingCompetitors: string[];
+  /** How many competitors are tracked, against the limit. */
+  competitors: number;
 }
 
 export async function getAiVisibility(range: DateRange, today: ISODate): Promise<AiVisibilityData> {
@@ -96,8 +100,10 @@ export async function getAiVisibility(range: DateRange, today: ISODate): Promise
         account: access?.via === "dataforseo" ? "DataForSEO account" : "treg.to balance",
         tools: config.questions.length,
       },
-      canEditQuestions: user.role === "admin" || user.role === "manager",
+      canEditConfig: user.role === "admin" || user.role === "manager",
       pendingQuestions: config.questions.filter((question) => !asked.has(`${question.tool}:${question.id}`)),
+      pendingCompetitors: config.competitors.filter((company) => !view.companies.some((row) => row.name === company.name)).map((company) => company.name),
+      competitors: config.competitors.length,
     };
   } finally {
     await releaseDb(db);

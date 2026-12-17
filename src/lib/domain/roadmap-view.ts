@@ -18,7 +18,7 @@ export const ROADMAP_GROUP_BY: readonly { value: RoadmapGroupBy; label: string }
   { value: "strategy", label: "Strategy" },
 ];
 
-export type RoadmapColumn = "strategy" | "goal" | "goalType" | "start" | "due" | "achieved" | "workDone" | "owner" | "nextReview";
+export type RoadmapColumn = "strategy" | "goal" | "goalType" | "start" | "due" | "owner" | "nextReview";
 
 /** Every column the viewer can show or hide, in the order they appear. The initiative and its status always show. */
 export const ROADMAP_COLUMNS: readonly { value: RoadmapColumn; label: string }[] = [
@@ -27,13 +27,11 @@ export const ROADMAP_COLUMNS: readonly { value: RoadmapColumn; label: string }[]
   { value: "goalType", label: "Goal type" },
   { value: "start", label: "Start date" },
   { value: "due", label: "Due date" },
-  { value: "achieved", label: "Goal achieved" },
-  { value: "workDone", label: "Task done" },
   { value: "owner", label: "Owner" },
   { value: "nextReview", label: "Next review" },
 ];
 
-export const DEFAULT_ROADMAP_COLUMNS: readonly RoadmapColumn[] = ["strategy", "goal", "due", "achieved", "workDone"];
+export const DEFAULT_ROADMAP_COLUMNS: readonly RoadmapColumn[] = ["strategy", "goal", "due"];
 
 export interface InitiativeRow {
   initiative: StrategyInitiative;
@@ -57,6 +55,16 @@ export interface RowSection {
   /** "Primary goals"; null when the groups need no heading above them. */
   label: string | null;
   groups: RowGroup[];
+}
+
+/**
+ * Share of a set of initiative rows that are completed, as a percentage, or
+ * null when there are none to count. The same reckoning as a strategy’s own
+ * Task done, so a goal’s figure and its strategies’ always agree.
+ */
+export function rowsDone(rows: readonly InitiativeRow[]): number | null {
+  if (rows.length === 0) return null;
+  return Math.round((rows.filter((row) => row.initiative.done).length / rows.length) * 100);
 }
 
 /** Every initiative with its strategy, goals and strategies in Teamwork's order. */
