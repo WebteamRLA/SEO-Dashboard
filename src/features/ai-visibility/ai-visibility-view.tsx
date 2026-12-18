@@ -14,8 +14,8 @@ import { formatDayShort, formatNumber, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tileChange } from "@/features/traffic/delta";
 import { shortenMiddle } from "@/features/traffic/paths";
-import { AddCompetitor } from "./add-competitor";
-import { ChangeQuestion } from "./change-question";
+import { AddCompetitorButton, PendingCompetitors } from "./add-competitor";
+import { ChangeQuestionButton, PendingQuestions } from "./change-question";
 import { GenerateQuestionsButton } from "./generate-questions-button";
 import { RemoveCompetitor } from "./remove-competitor";
 import { ToolLogo } from "./tool-logo";
@@ -166,7 +166,12 @@ export function AiVisibilityView({
 
       {snapshot ? (
         <>
-          <Panel flush title={`${brand} vs. competitors`} description={`One buyer question per AI tool · 1 means its answer names the company · ${snapLabel}`}>
+          <Panel
+            flush
+            title={`${brand} vs. competitors`}
+            description={`One buyer question per AI tool · 1 means its answer names the company · ${snapLabel}`}
+            actions={data.canEditConfig ? <AddCompetitorButton tracked={data.competitors} canRun={data.canRun} /> : null}
+          >
             <ScrollTable minWidth={720}>
               <div role="table" aria-label={`${brand} vs. competitors`}>
                 <div role="row" className="grid h-10 grid-cols-[minmax(180px,1fr)_repeat(5,96px)_104px] items-center border-b border-line pl-5 text-xs font-medium text-ink-quiet">
@@ -217,7 +222,7 @@ export function AiVisibilityView({
                 ))}
               </div>
             </ScrollTable>
-            {data.canEditConfig ? <AddCompetitor tracked={data.competitors} pending={data.pendingCompetitors} canRun={data.canRun} /> : null}
+            {data.canEditConfig ? <PendingCompetitors pending={data.pendingCompetitors} canRun={data.canRun} /> : null}
           </Panel>
 
           <Panel
@@ -225,7 +230,14 @@ export function AiVisibilityView({
             id="buyer-questions"
             title="Buyer questions"
             description={`One question for each AI tool, and who gets named · Latest check ${formatDayShort(snapshot.date)} · Select a question to read the answer`}
-            actions={data.canEditConfig ? <GenerateQuestionsButton account={data.charge.account} disabled={!data.connected || data.running} /> : null}
+            actions={
+              data.canEditConfig ? (
+                <div className="flex items-center gap-2">
+                  <GenerateQuestionsButton account={data.charge.account} disabled={!data.connected || data.running} />
+                  <ChangeQuestionButton canRun={data.canRun} />
+                </div>
+              ) : null
+            }
           >
             <ScrollTable minWidth={700}>
               <div role="table" aria-label="Buyer questions">
@@ -300,7 +312,7 @@ export function AiVisibilityView({
                 })}
               </div>
             </ScrollTable>
-            {data.canEditConfig ? <ChangeQuestion pending={data.pendingQuestions} canRun={data.canRun} /> : null}
+            {data.canEditConfig ? <PendingQuestions pending={data.pendingQuestions} canRun={data.canRun} /> : null}
           </Panel>
 
           <Panel flush title="Pages AI tools cite" description={`Pages on the site that AI answers link to as a source · Latest check ${formatDayShort(snapshot.date)}`}>

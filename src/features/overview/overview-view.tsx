@@ -164,7 +164,6 @@ export function OverviewView({
 
         <Panel
           title="Leads"
-          description="Genuine leads only, spam removed"
           headingLevel={3}
           actions={<DetailsLink href="/leads" about="leads" />}
         >
