@@ -1,4 +1,4 @@
-import type { Strategy, StrategyInitiative, TaggedInitiatives } from "@/lib/types/strategy";
+import type { Strategy, StrategyInitiative } from "@/lib/types/strategy";
 import { groupByGoal, isDoneStatus, type GoalGroup } from "./strategy";
 
 /** The statuses read from Teamwork, in workflow order, lower-cased. */
@@ -12,7 +12,7 @@ const STATUS_ORDER = ["backlog", "planned", "pending", "in progress", "in review
 export type RoadmapGroupBy = "status" | "goal" | "strategy";
 
 export const ROADMAP_GROUP_BY: readonly { value: RoadmapGroupBy; label: string }[] = [
-  // Shown as "None": everything on the roadmap, by status.
+  // Shown as "None": every initiative, by status.
   { value: "status", label: "None" },
   { value: "goal", label: "Goal" },
   { value: "strategy", label: "Strategy" },
@@ -35,7 +35,7 @@ export const DEFAULT_ROADMAP_COLUMNS: readonly RoadmapColumn[] = ["strategy", "g
 
 export interface InitiativeRow {
   initiative: StrategyInitiative;
-  /** The board card its goal, owner and review come from: itself, or its strategy's card for a tagged task. */
+  /** The board card itself, with its goal, owner and review. */
   strategy: Strategy;
   strategyName: string | null;
 }
@@ -66,75 +66,34 @@ export function rowsDone(rows: readonly InitiativeRow[]): number | null {
   return Math.round((rows.filter((row) => row.initiative.done).length / rows.length) * 100);
 }
 
-/** Every card on the roadmap's Teamwork board as an initiative of its own, in Teamwork's order. */
-export function boardRows(strategies: readonly Strategy[]): InitiativeRow[] {
+function toRow(card: Strategy): InitiativeRow {
+  return {
+    strategy: card,
+    strategyName: card.strategy,
+    initiative: {
+      id: card.id,
+      name: card.name,
+      done: isDoneStatus(card.status),
+      status: card.status,
+      startDate: card.startDate,
+      dueDate: card.endDate,
+      url: card.taskUrl,
+    },
+  };
+}
+
+/**
+ * The initiatives on the roadmap's Teamwork board, in Teamwork's order. A
+ * strategy's own card ("CRO Optimization" under CRO Optimization) only repeats
+ * the strategy's name, so it is left out unless it is all the strategy has.
+ */
+export function initiativeRows(strategies: readonly Strategy[]): InitiativeRow[] {
+  const isOwnCard = (card: Strategy) => card.name === card.strategy;
+  const covered = new Set(strategies.filter((card) => !isOwnCard(card)).map((card) => card.strategy));
   return [...strategies]
     .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((strategy) => ({
-      strategy,
-      strategyName: strategy.strategy,
-      initiative: {
-        id: strategy.id,
-        name: strategy.name,
-        done: isDoneStatus(strategy.status),
-        status: strategy.status,
-        startDate: strategy.startDate,
-        dueDate: strategy.endDate,
-        url: strategy.taskUrl,
-      },
-    }));
-}
-
-/**
- * What is tagged "S <strategy>" for one strategy, with the board card its goal
- * and owner come from: its own, else any of its cards. Nothing when the strategy
- * has no card on the board, as its tasks would have no goal.
- */
-function taggedRows(entry: TaggedInitiatives, cards: readonly InitiativeRow[]): InitiativeRow[] {
-  const own = cards.filter((row) => row.strategyName === entry.strategy);
-  const card = (own.find((row) => row.strategy.name === entry.strategy) ?? own[0])?.strategy;
-  if (!card) return [];
-  return entry.initiatives.map((initiative) => ({ initiative, strategy: card, strategyName: entry.strategy }));
-}
-
-/**
- * The rows without a strategy's own card ("CRO Optimization" under CRO
- * Optimization), which only repeats the strategy's name. It stays when the list
- * has nothing else of that strategy, so no strategy goes missing.
- */
-function withoutStrategyCards(rows: readonly InitiativeRow[]): InitiativeRow[] {
-  const isOwnCard = (row: InitiativeRow) => row.initiative.id === row.strategy.id && row.strategy.name === row.strategyName;
-  const covered = new Set(rows.filter((row) => !isOwnCard(row)).map((row) => row.strategyName));
-  return rows.filter((row) => !isOwnCard(row) || !covered.has(row.strategyName));
-}
-
-/** Everything on the roadmap, each once: the board's cards, then the tasks tagged "S <strategy>". */
-export function allRows(strategies: readonly Strategy[], tagged: readonly TaggedInitiatives[]): InitiativeRow[] {
-  const cards = boardRows(strategies);
-  const rows = new Map<string, InitiativeRow>(cards.map((row) => [row.initiative.id, row]));
-  for (const row of tagged.flatMap((entry) => taggedRows(entry, cards))) {
-    if (!rows.has(row.initiative.id)) rows.set(row.initiative.id, row);
-  }
-  return withoutStrategyCards([...rows.values()]);
-}
-
-/**
- * The initiatives by strategy. A strategy with anything tagged "S <strategy>"
- * lists what is tagged; one with nothing tagged lists its cards from the board.
- * Cards whose strategy Teamwork does not say come last.
- */
-function strategyGroups(cards: readonly InitiativeRow[], tagged: readonly TaggedInitiatives[]): RowGroup[] {
-  const taggedBy = new Map(tagged.map((entry) => [entry.strategy, taggedRows(entry, cards)]));
-  const names = new Set(cards.flatMap((row) => row.strategyName ?? []));
-  const groups = [...names].map(
-    (name): RowGroup => ({
-      key: `strategy-${name}`,
-      label: name,
-      rows: taggedBy.get(name) ?? withoutStrategyCards(cards.filter((row) => row.strategyName === name)),
-    }),
-  );
-  const unlinked = cards.filter((row) => row.strategyName === null);
-  return unlinked.length > 0 ? [...groups, { key: "strategy-none", label: "No strategy in Teamwork yet", rows: unlinked }] : groups;
+    .filter((card) => !isOwnCard(card) || !covered.has(card.strategy))
+    .map(toRow);
 }
 
 /** "Primary" and "Secondary" first, any other goal type after. */
@@ -144,22 +103,16 @@ function priorityRank(priority: string): number {
 }
 
 /**
- * The initiatives grouped for the list. By status: every card on the Teamwork
- * board and every task tagged "S <strategy>", in workflow order, then any other
- * status, each only when something has it. By goal, the board's cards only:
- * Primary goals, then Secondary goals, each goal a group. By strategy:
- * see strategyGroups.
+ * The initiatives grouped for the list. By status: the board's columns in
+ * workflow order, then any other, each only when an initiative is in it. By
+ * goal: Primary goals, then Secondary goals, each goal a group. By strategy:
+ * one group per strategy, the initiatives Teamwork gives none last.
  */
-export function groupInitiatives(
-  strategies: readonly Strategy[],
-  groupBy: RoadmapGroupBy,
-  tagged: readonly TaggedInitiatives[] = [],
-): RowSection[] {
-  const rows = boardRows(strategies);
+export function groupInitiatives(strategies: readonly Strategy[], groupBy: RoadmapGroupBy): RowSection[] {
+  const rows = initiativeRows(strategies);
 
   if (groupBy === "goal") {
     const goals = groupByGoal(strategies);
-    const cards = withoutStrategyCards(rows);
     const ranks = [...new Set(goals.map((goal) => priorityRank(goal.priority)))].sort();
     return ranks.map((rank) => {
       const inRank = goals.filter((goal) => priorityRank(goal.priority) === rank);
@@ -170,23 +123,30 @@ export function groupInitiatives(
           key: `goal-${goal.goal}`,
           label: goal.goal,
           goal,
-          rows: cards.filter((row) => row.strategy.goal === goal.goal),
+          rows: rows.filter((row) => row.strategy.goal === goal.goal),
         })),
       };
     });
   }
 
-  if (groupBy === "strategy") return [{ key: "strategies", label: null, groups: strategyGroups(rows, tagged) }];
+  if (groupBy === "strategy") {
+    const names = [...new Set(rows.map((row) => row.strategyName))].sort((a, b) => Number(a === null) - Number(b === null));
+    const groups = names.map((name) => ({
+      key: `strategy-${name ?? ""}`,
+      label: name ?? "No strategy in Teamwork yet",
+      rows: rows.filter((row) => row.strategyName === name),
+    }));
+    return [{ key: "strategies", label: null, groups }];
+  }
 
-  const everything = allRows(strategies, tagged);
-  const present = [...new Set(everything.map((row) => row.initiative.status))];
+  const present = [...new Set(rows.map((row) => row.initiative.status))];
   const rank = (status: string) => {
     const index = STATUS_ORDER.indexOf(status.trim().toLowerCase());
     return index === -1 ? STATUS_ORDER.length : index;
   };
   const groups = present
     .sort((a, b) => rank(a) - rank(b))
-    .map((status) => ({ key: `status-${status.toLowerCase()}`, label: status, status, rows: everything.filter((row) => row.initiative.status === status) }));
+    .map((status) => ({ key: `status-${status.toLowerCase()}`, label: status, status, rows: rows.filter((row) => row.initiative.status === status) }));
   return [{ key: "status", label: null, groups }];
 }
 

@@ -1,11 +1,11 @@
 import type { ISODate } from "./common";
 
-/** One piece of work under a strategy: a Teamwork task tagged "S <strategy>". */
+/** One row of the roadmap's list: a card on the Teamwork board. */
 export interface StrategyInitiative {
   id: string;
   name: string;
   done: boolean;
-  /** "Planned", "In Progress", "Completed"…: its own status in Teamwork, else its strategy's. */
+  /** Its column on the Teamwork board: "Planned", "In Progress", "Completed"… */
   status: string;
   startDate: ISODate | null;
   dueDate: ISODate | null;
@@ -13,17 +13,11 @@ export interface StrategyInitiative {
   url: string | null;
 }
 
-/** A strategy and everything tagged "S <strategy>" in Teamwork: SEO tasks, and roadmap cards. */
-export interface TaggedInitiatives {
-  strategy: string;
-  initiatives: StrategyInitiative[];
-}
-
 /**
- * One SEO strategy from the "SEO Roadmap" project in Teamwork: a top-level
- * task. Its task list is the goal it serves, tasks tagged "S <name>" its initiatives,
- * its board column the status, and the KPI, owner and links come from the "Key: value" lines of its
- * description.
+ * One card on the "SEO Roadmap" project's board in Teamwork: an initiative, or
+ * a strategy's own card. Its task list is the goal it serves, its board column
+ * the status, and the strategy, KPI, owner and links come from the "Key: value"
+ * lines of its description.
  */
 export interface Strategy {
   id: string;
@@ -33,11 +27,10 @@ export interface Strategy {
   priority: string;
   /** The goal: the task list's name, e.g. "Lead Generation". */
   goal: string;
-  /** The strategy: the task's name, e.g. "Create SEO Funnels". */
+  /** The card's name, e.g. "Create BOFU page". */
   name: string;
   /** The strategy this board card is an initiative of ("Create SEO Funnels"); null when Teamwork does not say. */
   strategy: string | null;
-  initiatives: StrategyInitiative[];
   startDate: ISODate | null;
   endDate: ISODate | null;
   nextReview: ISODate | null;
@@ -49,7 +42,7 @@ export interface Strategy {
   /** "leads/month", "%", "$/month". */
   kpiUnit: string | null;
   owner: string | null;
-  /** Work done, 0-100: the task's progress in Teamwork. */
+  /** Work done, 0-100: the card's progress in Teamwork, 100 once it is completed. */
   workProgress: number | null;
   /** The task's board column in Teamwork ("Planned", "In Progress"), or "Completed" once the task is completed. */
   status: string;

@@ -10,7 +10,6 @@ function strategy(overrides: Partial<Strategy>): Strategy {
     goal: "Leads",
     name: "S",
     strategy: null,
-    initiatives: [],
     startDate: null,
     endDate: null,
     nextReview: null,
@@ -120,20 +119,17 @@ describe("goalProgress", () => {
 });
 
 describe("groupByGoal", () => {
-  it("keeps Teamwork's goal order and counts initiatives", () => {
-    const done = { id: "i1", name: "Done", done: true, status: "Completed", startDate: null, dueDate: null, url: null };
-    const open = { id: "i2", name: "Open", done: false, status: "Planned", startDate: null, dueDate: null, url: null };
+  it("keeps Teamwork's goal order", () => {
     const groups = groupByGoal([
       strategy({ id: "c", sortOrder: 2, priority: "Secondary", goal: "Traffic" }),
-      strategy({ id: "b", sortOrder: 1, goal: "Leads", initiatives: [open] }),
-      strategy({ id: "a", sortOrder: 0, goal: "Leads", initiatives: [done, open] }),
+      strategy({ id: "b", sortOrder: 1, goal: "Leads" }),
+      strategy({ id: "a", sortOrder: 0, goal: "Leads" }),
     ]);
     expect(groups.map((g) => [g.goal, g.priority])).toEqual([
       ["Leads", "Primary"],
       ["Traffic", "Secondary"],
     ]);
     expect(groups[0]!.strategies.map((s) => s.id)).toEqual(["a", "b"]);
-    expect(groups[0]!.initiatives).toEqual({ done: 1, total: 3 });
   });
 });
 

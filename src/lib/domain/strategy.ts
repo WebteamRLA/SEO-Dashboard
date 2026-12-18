@@ -6,12 +6,6 @@ import type { Strategy } from "@/lib/types/strategy";
  * of the text.
  */
 
-/**
- * The status of an open initiative with no status, no progress and no
- * strategy status in Teamwork. Statuses are read from Teamwork, never set here.
- */
-export const DEFAULT_INITIATIVE_STATUS = "Planned";
-
 /** True for a status that means the work is finished. */
 export const isDoneStatus = (status: string) => /^(completed|done)$/i.test(status.trim());
 
@@ -144,7 +138,6 @@ export interface GoalGroup {
   priority: string;
   strategies: Strategy[];
   progress: GoalProgress;
-  initiatives: { done: number; total: number };
 }
 
 /** Strategies grouped by goal, goals in Teamwork's task-list order, strategies in their own order. */
@@ -154,13 +147,11 @@ export function groupByGoal(strategies: readonly Strategy[]): GoalGroup[] {
     goals.set(strategy.goal, [...(goals.get(strategy.goal) ?? []), strategy]);
   }
   return [...goals.entries()].map(([goal, items]) => {
-    const initiatives = items.flatMap((item) => item.initiatives);
     return {
       goal,
       priority: mostCommon(items.map((item) => item.priority)),
       strategies: items,
       progress: goalProgress(items),
-      initiatives: { done: initiatives.filter((initiative) => initiative.done).length, total: initiatives.length },
     };
   });
 }

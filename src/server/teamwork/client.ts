@@ -2,7 +2,7 @@ import "server-only";
 import type { TeamworkStage } from "@/lib/domain/teamwork-lead-card";
 import { createSwrCache } from "@/server/cache/swr";
 import { getTeamworkConfig, type TeamworkConfig } from "./config";
-import type { RoadmapTask, RoadmapTasklist, TeamworkTags } from "./roadmap-map";
+import type { RoadmapTask, RoadmapTasklist } from "./roadmap-map";
 import type { TeamworkTasksResponse } from "./types";
 
 export class TeamworkRequestError extends Error {
@@ -101,7 +101,6 @@ export async function fetchSeoProjectTasks(): Promise<SeoProjectTasks> {
 export interface RoadmapProject {
   tasklists: RoadmapTasklist[];
   tasks: RoadmapTask[];
-  tags: TeamworkTags;
   /** The board's columns, which are the strategies' statuses. Empty when the project has no board. */
   stages: TeamworkStage[];
   projectName: string;
@@ -119,9 +118,9 @@ async function roadmapSource() {
   const load = async (): Promise<RoadmapProject> => {
     const [lists, tasks, project] = await Promise.all([
       get<{ tasklists?: RoadmapTasklist[] }>(config, `/projects/api/v3/projects/${id}/tasklists.json?pageSize=200`),
-      get<{ tasks?: RoadmapTask[]; included?: { tags?: TeamworkTags; workflows?: Record<string, { id: number }> } }>(
+      get<{ tasks?: RoadmapTask[]; included?: { workflows?: Record<string, { id: number }> } }>(
         config,
-        `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&include=tags,workflows&pageSize=500`,
+        `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&include=workflows&pageSize=500`,
       ),
       get<{ project?: { name?: string } }>(config, `/projects/api/v3/projects/${id}.json`),
     ]);
@@ -132,7 +131,6 @@ async function roadmapSource() {
     return {
       tasklists: lists.tasklists ?? [],
       tasks: tasks.tasks ?? [],
-      tags: tasks.included?.tags ?? {},
       stages: board.stages ?? [],
       projectName: project.project?.name ?? "SEO Roadmap",
       projectUrl: `${config.baseUrl}/app/projects/${id}/tasks/list`,
@@ -148,18 +146,13 @@ export async function fetchRoadmapProject(): Promise<RoadmapProject> {
   return roadmapCache(key, load);
 }
 
-/**
- * Reads the roadmap project, and the SEO project whose tagged tasks it lists,
- * from Teamwork now, whatever the cached copies' age (the "Sync" button).
- */
+/** Reads the roadmap project from Teamwork now, whatever the cached copy's age (the "Sync" button). */
 export async function syncRoadmapProject(): Promise<void> {
-  const [roadmap, seoTasks] = await Promise.all([roadmapSource(), seoTasksSource()]);
-  await Promise.all([roadmapCache.refresh(roadmap.key, roadmap.load), tasksCache.refresh(seoTasks.key, seoTasks.load)]);
+  const { key, load } = await roadmapSource();
+  await roadmapCache.refresh(key, load);
 }
 
-/** When the roadmap was last read from Teamwork (the older of its two projects), or null before the first read. */
+/** When the roadmap was last read from Teamwork, or null before the first read. */
 export async function roadmapSyncedAt(): Promise<number | null> {
-  const [roadmap, seoTasks] = await Promise.all([roadmapSource(), seoTasksSource()]);
-  const times = [roadmapCache.loadedAt(roadmap.key), tasksCache.loadedAt(seoTasks.key)].filter((time) => time !== null);
-  return times.length > 0 ? Math.min(...times) : null;
+  return roadmapCache.loadedAt((await roadmapSource()).key);
 }

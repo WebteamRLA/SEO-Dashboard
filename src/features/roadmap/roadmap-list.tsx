@@ -31,7 +31,7 @@ import {
 } from "@/lib/domain/roadmap-view";
 import { reviewState } from "@/lib/domain/strategy";
 import { formatDate, formatNumber } from "@/lib/format";
-import type { Strategy, TaggedInitiatives } from "@/lib/types";
+import type { Strategy } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { barKind, GroupChevron, PercentCell, statusTone } from "./roadmap-parts";
 
@@ -242,12 +242,10 @@ function Toolbar({
  */
 export function RoadmapList({
   strategies,
-  tagged,
   today,
   onOpen,
 }: {
   strategies: Strategy[];
-  tagged: TaggedInitiatives[];
   today: string;
   onOpen: OpenStrategy;
 }) {
@@ -294,7 +292,7 @@ export function RoadmapList({
       return next;
     });
 
-  const sections = groupInitiatives(strategies, groupBy, tagged);
+  const sections = groupInitiatives(strategies, groupBy);
   const total = sections.flatMap((section) => section.groups).reduce((sum, group) => sum + group.rows.length, 0);
   const span = columns.length + 2;
 

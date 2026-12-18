@@ -31,7 +31,6 @@ export default async function RoadmapPage() {
       ) : (
         <StrategyRoadmap
           strategies={roadmap.strategies}
-          tagged={roadmap.tagged}
           today={today}
           projectName={roadmap.projectName}
           projectUrl={roadmap.projectUrl}

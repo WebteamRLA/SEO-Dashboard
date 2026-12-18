@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { CheckCircle2, ChevronRight, Circle, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
+import { ChevronRight, ExternalLink as ExternalLinkIcon, KanbanSquare, List, Target } from "lucide-react";
 import { EmptyState } from "@/components/data/empty-state";
 import { ExternalLink } from "@/components/data/external-link";
 import { MetricCard, MetricGrid } from "@/components/data/metric-card";
@@ -10,10 +10,10 @@ import { SegmentedControl } from "@/components/data/segmented-control";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { allRows } from "@/lib/domain/roadmap-view";
+import { initiativeRows } from "@/lib/domain/roadmap-view";
 import { goalAchievement, groupByGoal, kpiText, reviewState, summarizeStrategies } from "@/lib/domain/strategy";
 import { formatDate, formatDateTime, formatMonthShort, formatNumber } from "@/lib/format";
-import type { Strategy, TaggedInitiatives } from "@/lib/types";
+import type { Strategy } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { RoadmapList } from "./roadmap-list";
 import { barKind, Meter, needsStatusBadge, statusTone, type BarKind } from "./roadmap-parts";
@@ -29,32 +29,6 @@ function monthsRange(strategy: Strategy): string {
 }
 
 // ---- Shared pieces ----------------------------------------------------------
-
-/** The strategy's initiatives, ticked when completed in Teamwork. */
-function InitiativeList({ strategy, showStatus = false }: { strategy: Strategy; showStatus?: boolean }) {
-  if (strategy.initiatives.length === 0) return <p className="text-xs text-ink-quiet">No initiatives yet</p>;
-  return (
-    <ul className="flex flex-col gap-1" aria-label={`Initiatives of ${strategy.name}`}>
-      {strategy.initiatives.map((initiative) => (
-        <li key={initiative.id} className="flex items-start gap-1.5 text-[13px] leading-[1.35]">
-          {initiative.done ? (
-            <CheckCircle2 className="mt-px size-3.5 shrink-0 text-status-good" aria-label="Done" />
-          ) : (
-            <Circle className="mt-px size-3.5 shrink-0 text-ink-quiet" aria-label="Open" />
-          )}
-          <ExternalLink href={initiative.url ?? undefined} className={cn("min-w-0", initiative.done ? "text-ink-quiet line-through" : "text-ink-body")}>
-            {initiative.name}
-          </ExternalLink>
-          {showStatus && !initiative.done ? (
-            <span className="ml-auto shrink-0">
-              <StatusBadge tone={statusTone(initiative.status)} label={initiative.status} />
-            </span>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 /** "4 of 15 leads/month" with a meter and "27% achieved". */
 function KpiCell({ strategy }: { strategy: Strategy }) {
@@ -142,7 +116,7 @@ function AchievedBadge({ strategy, className }: { strategy: Strategy; className?
   );
 }
 
-/** Share of the strategy’s initiatives that are completed. */
+/** The card's progress in Teamwork. */
 function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?: string }) {
   return (
     <LabelledPercent
@@ -150,7 +124,7 @@ function WorkDoneBadge({ strategy, className }: { strategy: Strategy; className?
       meterLabel={`${strategy.name}: task done`}
       percent={strategy.workProgress}
       good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
-      empty="No initiatives"
+      empty="Not set"
       className={className}
     />
   );
@@ -190,7 +164,6 @@ function StrategyDrawer({
   onClose: () => void;
 }) {
   const review = strategy ? reviewState(strategy.nextReview, today) : null;
-  const done = strategy ? strategy.initiatives.filter((initiative) => initiative.done).length : 0;
   return (
     <Sheet open={Boolean(strategy)} onOpenChange={(open) => (open ? null : onClose())}>
       <SheetContent
@@ -227,15 +200,11 @@ function StrategyDrawer({
 
             <DetailSection title="Work done">
               <div className="flex flex-col gap-1.5">
-                <span className="text-sm text-ink tabular-nums">{strategy.workProgress === null ? "No initiatives" : `${strategy.workProgress}% done`}</span>
+                <span className="text-sm text-ink tabular-nums">{strategy.workProgress === null ? "Not set" : `${strategy.workProgress}% done`}</span>
                 {strategy.workProgress !== null ? (
                   <Meter label={`${strategy.name}: work done`} percent={strategy.workProgress} tone={barKind(strategy.status) === "done" ? "good" : "info"} />
                 ) : null}
               </div>
-            </DetailSection>
-
-            <DetailSection title={`Initiatives · ${done} of ${strategy.initiatives.length} done`}>
-              <InitiativeList strategy={strategy} showStatus />
             </DetailSection>
 
             <DetailSection title="Plan">
@@ -305,7 +274,6 @@ function StrategyCard({ strategy, onOpen }: { strategy: Strategy; onOpen: OpenSt
       >
         {strategy.name}
       </button>
-      <InitiativeList strategy={strategy} />
       <div className="grid grid-cols-2 gap-3">
         <AchievedBadge strategy={strategy} />
         <WorkDoneBadge strategy={strategy} />
@@ -379,14 +347,11 @@ const VIEW_KEY = "rla.roadmap.view";
 
 export function StrategyRoadmap({
   strategies,
-  tagged,
   today,
   projectName,
   projectUrl,
 }: {
   strategies: Strategy[];
-  /** What is tagged "S <strategy>" in Teamwork. */
-  tagged: TaggedInitiatives[];
   today: string;
   /** "SEO Roadmap - RLA". */
   projectName: string;
@@ -426,7 +391,7 @@ export function StrategyRoadmap({
   const summary = summarizeStrategies(strategies);
   const goals = groupByGoal(strategies);
   const overdue = strategies.filter((strategy) => reviewState(strategy.nextReview, today) === "overdue").length;
-  const initiatives = allRows(strategies, tagged).map((row) => row.initiative);
+  const initiatives = initiativeRows(strategies).map((row) => row.initiative);
   const initiativesDone = initiatives.filter((initiative) => initiative.done).length;
   const primary = goals.filter((group) => /^primary$/i.test(group.priority)).length;
 
@@ -488,7 +453,7 @@ export function StrategyRoadmap({
         {view === "board" ? (
           <StrategyBoard strategies={strategies} onOpen={setOpenId} />
         ) : (
-          <RoadmapList strategies={strategies} tagged={tagged} today={today} onOpen={setOpenId} />
+          <RoadmapList strategies={strategies} today={today} onOpen={setOpenId} />
         )}
       </Panel>
 
