@@ -23,6 +23,13 @@ export interface PageFacts {
   metaDescription: string | null;
   /** Number of <h1> elements. */
   h1Count: number;
+  /** Text of the first <h1>, cleaned. Null when there is none or it is empty. */
+  h1Text: string | null;
+  /**
+   * The page's own words: the <main> element when there is one (else <body>),
+   * without menus, header, footer, forms, scripts or styles. Empty for non-HTML.
+   */
+  text: string;
   /** A robots meta tag or X-Robots-Tag header contains "noindex". */
   noindex: boolean;
   /** Absolute href of <link rel="canonical">, or null. */
@@ -31,6 +38,8 @@ export interface PageFacts {
   imagesMissingAlt: number;
   /** Absolute same-site links found in <a href>, fragment removed, deduplicated. */
   internalLinks: string[];
+  /** Absolute http(s) links to other sites found in <a href>, fragment removed, deduplicated. */
+  externalLinks: string[];
 }
 
 export type IssuePriority = "high" | "medium" | "low";

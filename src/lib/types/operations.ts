@@ -8,6 +8,9 @@ export type ReportStatus = "draft" | "ready" | "sent";
 
 export type AgentSlug =
   | "broken-link"
+  | "meta-tags"
+  | "keyword-density"
+  /** The Keyword Rank Agent; the slug is its first name, kept so links still work. */
   | "search-console"
   | "content"
   | "form-test"
@@ -21,7 +24,8 @@ export interface AiAgent {
   expectedOutcome: string;
   capabilities: string[];
   phase: Phase;
-  status: "planned" | "in-design";
+  /** "live": it runs and its results are real. */
+  status: "planned" | "in-design" | "live";
 }
 
 /* Delivery roadmap --------------------------------------------------------- */
@@ -59,7 +63,7 @@ export interface NotificationPreference {
   phase: Phase;
 }
 
-export type NotificationKind = "lead" | "task-completed" | "task-overdue";
+export type NotificationKind = "lead" | "task-completed" | "task-overdue" | "broken-link" | "rank-change";
 
 export interface AppNotification {
   id: string;

@@ -14,10 +14,13 @@ function page(path: string, over: Partial<PageFacts> = {}): PageFacts {
     title: `Title of ${path}`,
     metaDescription: `Description of ${path}`,
     h1Count: 1,
+    h1Text: `Heading of ${path}`,
+    text: "",
     noindex: false,
     canonical: null,
     imagesMissingAlt: 0,
     internalLinks: [],
+    externalLinks: [],
     ...over,
   };
 }
@@ -115,6 +118,11 @@ describe("buildIssues", () => {
     expect(group(groups, "missing-description")?.pages).toHaveLength(1);
     expect(group(groups, "missing-h1")?.pages).toHaveLength(1);
     expect(group(groups, "page-error")?.pages).toHaveLength(1);
+  });
+
+  it("does not call a page that answered 429 (too many requests) broken", () => {
+    const throttled = page("/busy/", { status: 429, isHtml: false, title: null, metaDescription: null, h1Count: 0 });
+    expect(buildIssues([throttled], none)).toEqual([]);
   });
 
   it("reports canonical pointing elsewhere but ignores slash, scheme and www differences", () => {

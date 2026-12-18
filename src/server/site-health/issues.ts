@@ -163,6 +163,8 @@ export function buildIssues(
   const push = (map: Map<string, string[]>, key: string, url: string) => map.set(key, [...(map.get(key) ?? []), url]);
 
   for (const page of pages) {
+    // 429: the site asked the check to slow down, so the page was not read. That says nothing about the page.
+    if (page.status === 429) continue;
     if (isBroken(page.status)) add("page-error", page.url, describeStatus(page.status));
     else if (page.status >= 300) add("sitemap-redirect", page.url, page.redirectedTo ? `Redirects to ${page.redirectedTo}` : "Redirects");
 

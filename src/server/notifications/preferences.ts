@@ -8,6 +8,8 @@ import type { NotificationPreference } from "@/lib/types";
  */
 
 export const NEW_LEAD_EVENT = "new-lead";
+export const BROKEN_LINK_EVENT = "broken-link";
+export const RANK_EVENT = "rank-change";
 
 export interface SavedPreference {
   eventId: string;

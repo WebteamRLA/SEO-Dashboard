@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import { PeriodLink } from "@/components/layout/period-link";
 import { notFound } from "next/navigation";
@@ -7,14 +8,23 @@ import { PhaseBadge } from "@/components/data/phase-badge";
 import { PreviewNotice } from "@/components/data/preview-notice";
 import { PageBody, PageHeader } from "@/components/layout/page-header";
 import { AgentStatusBadge } from "@/features/ai-agents/agent-status-badge";
+import { BrokenLinkView } from "@/features/ai-agents/broken-link-view";
+import { PageAgentView } from "@/features/ai-agents/page-agent-view";
+import { RankView } from "@/features/ai-agents/rank-view";
+import { getBrokenLinkAgent } from "@/lib/data/agents";
 import { getAiAgent } from "@/lib/data/operations";
-import type { Phase } from "@/lib/types";
+import { getPageAgent } from "@/lib/data/page-agents";
+import { getRankAgent } from "@/lib/data/rank-agent";
+import type { AiAgent, Phase } from "@/lib/types";
 
 const PHASE_LABEL: Record<Phase, string> = {
   P1: "Phase 1",
   P2: "Phase 2",
   P3: "Phase 3",
 };
+
+/** "Run now" runs the agent after the response (after()), inside this page's function. */
+export const maxDuration = 300;
 
 type AgentPageProps = { params: Promise<{ slug: string }> };
 
@@ -24,21 +34,51 @@ export async function generateMetadata({ params }: AgentPageProps): Promise<Meta
   return { title: agent ? agent.name : "AI Agent not found" };
 }
 
+/** The working page of an agent that runs; null for one that is only planned. */
+async function liveView({ slug, name, purpose }: AiAgent): Promise<ReactNode> {
+  switch (slug) {
+    case "broken-link":
+      return <BrokenLinkView agentName={name} purpose={purpose} data={await getBrokenLinkAgent()} />;
+    case "meta-tags":
+    case "keyword-density":
+      return <PageAgentView agentName={name} purpose={purpose} data={await getPageAgent(slug)} />;
+    case "search-console":
+      return <RankView agentName={name} purpose={purpose} data={await getRankAgent()} />;
+    default:
+      return null;
+  }
+}
+
 export default async function AiAgentPage({ params }: AgentPageProps) {
   const { slug } = await params;
   const agent = await getAiAgent(slug);
   if (!agent) notFound();
 
+  const back = (
+    <PeriodLink
+      href="/ai-agents"
+      className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-ink-quiet hover:text-ink"
+    >
+      <ArrowLeft className="size-4" aria-hidden />
+      All AI agents
+    </PeriodLink>
+  );
+
+  const view = agent.status === "live" ? await liveView(agent) : null;
+  if (view) {
+    return (
+      <PageBody>
+        <PageHeader title={agent.name} />
+        {back}
+        {view}
+      </PageBody>
+    );
+  }
+
   return (
     <PageBody>
       <PageHeader title={agent.name} phase={agent.phase} />
-      <PeriodLink
-        href="/ai-agents"
-        className="inline-flex w-fit items-center gap-1.5 text-[13px] font-medium text-ink-quiet hover:text-ink"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        All AI agents
-      </PeriodLink>
+      {back}
       {/* P1 work ships as a real feature, so only planned phases get a preview notice. */}
       {agent.phase !== "P1" && (
         <PreviewNotice phase={agent.phase}>

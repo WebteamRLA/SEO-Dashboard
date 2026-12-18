@@ -1,9 +1,10 @@
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { PeriodLink } from "@/components/layout/period-link";
 import { PhaseBadge } from "@/components/data/phase-badge";
-import { PreviewNotice } from "@/components/data/preview-notice";
 import { AgentStatusBadge } from "@/features/ai-agents/agent-status-badge";
 import { agentVisual } from "@/features/ai-agents/agent-meta";
+import type { AgentLiveSummary } from "@/lib/data/agents";
+import { formatDate } from "@/lib/format";
 import type { AiAgent } from "@/lib/types";
 
 const STEPS = [
@@ -12,7 +13,9 @@ const STEPS = [
   { title: "Work gets done", text: "Approved items go into the plan and show up in Tasks." },
 ];
 
-export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
+export function AgentsOverview({ agents, live }: { agents: AiAgent[]; live: Partial<Record<string, AgentLiveSummary>> }) {
+  const liveCount = agents.filter((agent) => agent.status === "live").length;
+  const planned = agents.length - liveCount;
   return (
     <>
       <section className="flex flex-col gap-5 rounded-xl border border-[var(--tile-blue)] bg-[#f5faff] p-6">
@@ -20,12 +23,12 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
           <div className="flex max-w-[720px] flex-col gap-1.5">
             <h2 className="text-xl leading-[1.3] font-semibold text-ink">AI agents working alongside the SEO team</h2>
             <p className="text-sm leading-relaxed text-ink-body">
-              The automated checks and assistants planned for the dashboard. They would take on the repetitive checks, so
-              the team can spend more time on strategy and content. Nothing changes on the site without the team&apos;s review.
+              Automated checks and assistants that take on the repetitive work, so the team can spend more time on strategy
+              and content. Nothing changes on the site without the team&apos;s review.
             </p>
           </div>
           <span className="inline-flex h-7 shrink-0 items-center rounded-full border border-[var(--tile-blue)] bg-card px-3 text-[13px] font-semibold text-[#0060ad]">
-            {agents.length} agents planned
+            {liveCount > 0 ? `${liveCount} live · ${planned} planned` : `${agents.length} agents planned`}
           </span>
         </div>
         <ol className="grid gap-4 md:grid-cols-3">
@@ -51,10 +54,6 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
         </ol>
       </section>
 
-      <PreviewNotice phase="P3">
-        No agent is running. All agents are planned for P3.
-      </PreviewNotice>
-
       <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {agents.map((agent) => {
           const visual = agentVisual(agent.slug);
@@ -70,7 +69,7 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
                   <Icon className="size-5" />
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <PhaseBadge phase={agent.phase} />
+                  {agent.status === "live" ? null : <PhaseBadge phase={agent.phase} />}
                   <AgentStatusBadge status={agent.status} />
                 </span>
               </div>
@@ -88,7 +87,9 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
                 ))}
               </ul>
               <div className="mt-auto flex items-center justify-between gap-2 border-t border-line-soft pt-3.5 text-xs">
-                <span className="text-ink-quiet">Results will show in</span>
+                <span className="text-ink-quiet">
+                  {agent.status === "live" ? <LiveLine summary={live[agent.slug]} /> : "Results will show in"}
+                </span>
                 <PeriodLink
                   href={visual.resultsHref}
                   className="inline-flex items-center gap-0.5 text-[13px] font-semibold text-primary hover:underline"
@@ -101,6 +102,19 @@ export function AgentsOverview({ agents }: { agents: AiAgent[] }) {
           );
         })}
       </ul>
+    </>
+  );
+}
+
+function LiveLine({ summary }: { summary: AgentLiveSummary | undefined }) {
+  if (!summary) return "Results show in";
+  if (!summary.lastRunAt) return "First run pending";
+  return (
+    <>
+      <span className={summary.active ? "font-semibold text-ink" : undefined}>
+        {summary.headline}
+      </span>
+      {` · checked ${formatDate(summary.lastRunAt)}`}
     </>
   );
 }

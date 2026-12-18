@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { PeriodLink } from "@/components/layout/period-link";
 import { Suspense, use, useState, useTransition, type ComponentProps } from "react";
-import { Bell, ChevronRight, CircleAlert, CircleCheck, Menu, UserPlus, type LucideIcon } from "lucide-react";
+import { Bell, ChevronRight, CircleAlert, CircleCheck, Link2Off, Menu, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -60,6 +60,8 @@ const KIND_ICON: Record<NotificationKind, LucideIcon> = {
   lead: UserPlus,
   "task-completed": CircleCheck,
   "task-overdue": CircleAlert,
+  "broken-link": Link2Off,
+  "rank-change": TrendingUp,
 };
 
 /** Tinted icon squares, as in the design: blue for leads, green for done, amber for attention. */
@@ -67,6 +69,8 @@ const KIND_TONE: Record<NotificationKind, string> = {
   lead: "bg-tone-info-bg text-tone-info-fg",
   "task-completed": "bg-tone-good-bg text-tone-good-fg",
   "task-overdue": "bg-tone-warning-bg text-tone-warning-fg",
+  "broken-link": "bg-tone-critical-bg text-tone-critical-fg",
+  "rank-change": "bg-tone-info-bg text-tone-info-fg",
 };
 
 function BellButton({ unread, ...props }: { unread: number } & ComponentProps<typeof Button>) {

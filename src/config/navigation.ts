@@ -156,12 +156,14 @@ export const NAVIGATION: NavGroup[] = [
     label: "AI Agents",
     icon: Bot,
     section: "management",
-    phase: "P3",
+    // No group badge: some agents are live; the planned ones carry their own.
     // Each agent opens from its card on the overview page.
     items: [
-      { label: "AI Agents Overview", href: "/ai-agents", phase: "P3" },
-      { label: "Broken Link Agent", href: "/ai-agents/broken-link", phase: "P3" },
-      { label: "Search Console Agent", href: "/ai-agents/search-console", phase: "P3" },
+      { label: "AI Agents Overview", href: "/ai-agents" },
+      { label: "Broken Link Agent", href: "/ai-agents/broken-link" },
+      { label: "SEO Title & Meta Agent", href: "/ai-agents/meta-tags" },
+      { label: "Keyword Density Agent", href: "/ai-agents/keyword-density", phase: "P3" },
+      { label: "Keyword Rank Agent", href: "/ai-agents/search-console", phase: "P3" },
       { label: "Content Agent", href: "/ai-agents/content", phase: "P3" },
       { label: "Form Test Agent", href: "/ai-agents/form-test", phase: "P3" },
       { label: "Lead Filter Agent", href: "/ai-agents/lead-filter", phase: "P3" },

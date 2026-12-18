@@ -139,3 +139,47 @@ describe("buildNotificationFeed", () => {
     expect(feed({})).toEqual([]);
   });
 });
+
+describe("buildNotificationFeed broken links", () => {
+  it("shows new broken links with the page and problem, linking to the agent", () => {
+    const feed = buildNotificationFeed({
+      leads: [],
+      tasks: [],
+      today: "2026-12-18",
+      seenAt: null,
+      brokenLinks: [
+        { id: "b1", sourceUrl: "https://rightleftagency.com/careers/", targetUrl: "https://x.test/", problem: "Page not found (404)", firstSeenAt: "2026-12-18T06:02:00.000Z" },
+      ],
+    });
+    expect(feed).toEqual([
+      {
+        id: "broken-link-b1",
+        kind: "broken-link",
+        title: "New broken link",
+        description: "/careers/ · Page not found (404)",
+        createdAt: "2026-12-18T06:02:00.000Z",
+        href: "/ai-agents/broken-link",
+        read: false,
+      },
+    ]);
+  });
+});
+
+describe("buildNotificationFeed weekly rankings", () => {
+  const base = { leads: [], tasks: [], today: "2026-12-21", seenAt: null };
+  it("sums up the week's moves, and stays quiet when nothing moved", () => {
+    const update = { runId: "r1", finishedAt: "2026-12-21T07:30:05.000Z", up: 12, down: 9 };
+    expect(buildNotificationFeed({ ...base, rankUpdate: update })).toEqual([
+      {
+        id: "rank-r1",
+        kind: "rank-change",
+        title: "Weekly keyword rankings",
+        description: "12 moved up · 9 moved down",
+        createdAt: "2026-12-21T07:30:05.000Z",
+        href: "/ai-agents/search-console",
+        read: false,
+      },
+    ]);
+    expect(buildNotificationFeed({ ...base, rankUpdate: { ...update, up: 0, down: 0 } })).toEqual([]);
+  });
+});

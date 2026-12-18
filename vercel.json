@@ -16,6 +16,14 @@
     {
       "path": "/api/cron/ai-visibility",
       "schedule": "0 9 * * 1"
+    },
+    {
+      "path": "/api/cron/agents/broken-link",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/agents/rank",
+      "schedule": "30 7 * * 1"
     }
   ]
 }

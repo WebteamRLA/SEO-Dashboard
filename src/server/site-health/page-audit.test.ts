@@ -120,6 +120,10 @@ describe("auditPage internal links", () => {
     ]);
   });
 
+  it("skips Cloudflare's email-protection stand-in links", () => {
+    expect(links('<a href="/cdn-cgi/l/email-protection#abc">mail</a><a href="/ok/">ok</a>')).toEqual(["https://rightleftagency.com/ok/"]);
+  });
+
   it("keeps query strings", () => {
     expect(links('<a href="/shop/?color=red#x">a</a>')).toEqual(["https://rightleftagency.com/shop/?color=red"]);
   });
@@ -169,14 +173,55 @@ describe("auditPage with no html", () => {
       title: null,
       metaDescription: null,
       h1Count: 0,
+      h1Text: null,
+      text: "",
       noindex: false,
       canonical: null,
       imagesMissingAlt: 0,
       internalLinks: [],
+      externalLinks: [],
     });
   });
 
   it("still honours the X-Robots-Tag header", () => {
     expect(audit(null, { headers: { "x-robots-tag": "noindex" } }).noindex).toBe(true);
+  });
+});
+
+describe("auditPage external links", () => {
+  const external = (html: string) => audit(html).externalLinks;
+
+  it("collects links to other sites, without fragments, once each", () => {
+    expect(
+      external(
+        '<a href="https://example.com/a#x">1</a><a href="https://example.com/a">2</a><a href="http://other.test/">3</a><a href="/home/">4</a>',
+      ),
+    ).toEqual(["https://example.com/a", "http://other.test/"]);
+  });
+
+  it("ignores the site itself, non-http schemes and Cloudflare stand-ins", () => {
+    expect(
+      external(
+        '<a href="https://www.rightleftagency.com/">a</a><a href="mailto:a@b.co">b</a><a href="https://x.test/cdn-cgi/l/email-protection">c</a>',
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("auditPage text", () => {
+  it("reads the first h1's text without its inner tags", () => {
+    expect(audit("<h1 class='x'>Grow <span>B2B</span> &amp; SaaS</h1><h1>Second</h1>").h1Text).toBe("Grow B2B & SaaS");
+    expect(audit("<p>no heading</p>").h1Text).toBeNull();
+  });
+
+  it("keeps the main content's words, without menus, header, footer, forms or scripts", () => {
+    const html = `<html><body><header><nav>Home About</nav></header>
+      <main><h1>SEO guide</h1><p>Real <b>content</b> here.</p><nav>Next post</nav><form>Email</form><script>var x = 1</script></main>
+      <footer>Copyright</footer></body></html>`;
+    expect(audit(html).text).toBe("SEO guide Real content here.");
+  });
+
+  it("falls back to the body when there is no main element", () => {
+    expect(audit("<body><header>Menu</header><p>Only body words</p><footer>Foot</footer></body>").text).toBe("Only body words");
   });
 });

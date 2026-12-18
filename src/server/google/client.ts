@@ -253,3 +253,34 @@ export async function fetchAiVisits(window: ReportWindow): Promise<AiVisits> {
     parseAiVisits(await post("Google Analytics", url, aiVisitsRequest(window), ga4)),
   );
 }
+
+/** One Search Console row for the AI agents: the dimension values in request order, and the figures. */
+export interface SearchConsoleRow {
+  keys: string[];
+  clicks: number;
+  impressions: number;
+  /** Average position, unrounded. */
+  position: number;
+}
+
+/**
+ * Raw Search Console rows for the agents (not cached: an agent run reads
+ * once and stores what it found). Up to 25,000 rows, Google's maximum.
+ */
+export async function fetchSearchConsoleRows(
+  range: { from: string; to: string },
+  dimensions: readonly ("query" | "page")[],
+  rowLimit = 25_000,
+): Promise<SearchConsoleRow[]> {
+  const access = await searchConsoleAccess();
+  const url = `https://www.googleapis.com${searchConsolePath(access.site)}`;
+  const body = await post<{ rows?: { keys?: string[]; clicks?: number; impressions?: number; position?: number }[] }>(
+    "Search Console",
+    url,
+    { startDate: range.from, endDate: range.to, type: "web", dimensions, rowLimit: Math.min(rowLimit, 25_000), dataState: "final" },
+    access,
+  );
+  return (body?.rows ?? [])
+    .filter((row) => Array.isArray(row.keys) && row.keys.length === dimensions.length)
+    .map((row) => ({ keys: row.keys!, clicks: Math.round(row.clicks ?? 0), impressions: Math.round(row.impressions ?? 0), position: row.position ?? 0 }));
+}

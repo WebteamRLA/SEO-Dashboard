@@ -345,3 +345,98 @@ model AiVisibilityRun {
   @@index([startedAt])
   @@map("ai_visibility_run")
 }
+
+/// One run of an AI agent (src/server/agents). The Broken Link Agent is the first.
+model AgentRun {
+  /// Random UUID, set by the app.
+  id         String    @id
+  /// The agent's slug, e.g. "broken-link".
+  agent      String
+  /// "running", "ok" or "error".
+  status     String    @default("running")
+  /// Plain-language reason when status is "error".
+  error      String?
+  /// What the run did, per agent (BrokenLinkRunResult for "broken-link").
+  result     Json?
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+
+  @@index([agent, startedAt])
+  @@map("agent_run")
+}
+
+/// A broken link the Broken Link Agent found: one link on one page. Kept across runs, so the team's review sticks.
+model BrokenLink {
+  /// Random UUID, set by the app.
+  id             String    @id
+  /// The page the link is on.
+  sourceUrl      String    @map("source_url")
+  /// Where the link points.
+  targetUrl      String    @map("target_url")
+  /// "internal" (this site) or "external" (another site).
+  kind           String
+  /// HTTP status of the last check; 0 when the site did not answer at all.
+  statusCode     Int       @map("status_code")
+  /// Plain-language problem, e.g. "Page not found (404)".
+  problem        String
+  /// For internal links: the working page that best matches, as a redirect target.
+  suggestion     String?
+  /// "open", "sent" (a Teamwork task exists), "dismissed" or "fixed".
+  state          String    @default("open")
+  firstSeenAt    DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
+  /// When it was fixed or dismissed.
+  resolvedAt     DateTime? @map("resolved_at")
+  teamworkTaskId Int?      @map("teamwork_task_id")
+  /// Name of who last changed the state by hand; null for the agent itself.
+  updatedBy      String?   @map("updated_by")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([sourceUrl, targetUrl])
+  @@index([state])
+  @@map("broken_link")
+}
+
+/// What the daily site read last saw on each sitemap page. Feeds the SEO Title & Meta and Keyword Density agents.
+model SitePage {
+  url             String   @id
+  title           String?
+  metaDescription String?  @map("meta_description")
+  h1Text          String?  @map("h1_text")
+  h1Count         Int      @map("h1_count")
+  noindex         Boolean
+  wordCount       Int      @map("word_count")
+  /// KeywordAnalysis["terms"] (src/lib/domain/keyword-density.ts): top words and phrases.
+  terms           Json
+  /// FocusKeyword (src/server/agents/page-agents/types.ts): the page's main Search Console query, or null.
+  focus           Json?
+  readAt          DateTime @map("read_at")
+
+  @@map("site_page")
+}
+
+/// A finding of the page-level agents (SEO Title & Meta, Keyword Density): one issue on one page. Review sticks across runs.
+model AgentFinding {
+  id             String    @id
+  /// The agent's slug, e.g. "meta-tags".
+  agent          String
+  url            String
+  /// The issue, e.g. "title-too-long".
+  type           String
+  /// Short measurement or explanation, e.g. "72 characters".
+  detail         String?
+  /// The page's current text the issue is about (its title, description, main query).
+  context        String?
+  /// "open", "sent", "dismissed" or "fixed".
+  state          String    @default("open")
+  firstSeenAt    DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at")
+  resolvedAt     DateTime? @map("resolved_at")
+  teamworkTaskId Int?      @map("teamwork_task_id")
+  updatedBy      String?   @map("updated_by")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@unique([agent, url, type])
+  @@index([agent, state])
+  @@map("agent_finding")
+}
