@@ -3,9 +3,8 @@ import { ColumnChart } from "@/components/charts/column-chart";
 import { EmptyState } from "@/components/data/empty-state";
 import { MetricCard, MetricGrid } from "@/components/data/metric-card";
 import { Panel } from "@/components/data/panel";
-import { StatusBadge } from "@/components/data/status-badge";
 import type { QuickBooksRevenue } from "@/lib/data/quickbooks";
-import { formatDate, formatDateTime, formatMoney, formatMonthShort } from "@/lib/format";
+import { formatDate, formatMoney, formatMonthShort } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { OrganicLeads } from "./organic-leads";
 import { QuickBooksOutcome } from "./quickbooks-controls";
@@ -66,26 +65,10 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
     );
   }
 
-  const { connection } = data;
-  const connectionBar = (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <span className="flex flex-wrap items-center gap-2 text-[13px] text-ink-body">
-        <Landmark aria-hidden className="size-4 text-[#2CA01C]" />
-        <b className="font-semibold text-ink">QuickBooks{connection.companyName ? ` · ${connection.companyName}` : ""}</b>
-        {connection.environment === "sandbox" ? <StatusBadge tone="warning" label="Sandbox (test company)" variant="tag" /> : null}
-        <span className="text-ink-quiet">
-          Connected by {connection.connectedBy} on {formatDate(connection.connectedAt)}
-          {data.status === "ok" ? ` · read ${formatDateTime(data.fetchedAt)}` : ""}
-        </span>
-      </span>
-    </div>
-  );
-
   if (data.status === "error") {
     return (
       <>
         <QuickBooksOutcome />
-        {connectionBar}
         <Panel>
           <EmptyState
             icon={Landmark}
@@ -107,7 +90,6 @@ export function QuickBooksView({ data, periodText }: { data: QuickBooksRevenue; 
   return (
     <>
       <QuickBooksOutcome />
-      {connectionBar}
 
       <MetricGrid>
         <MetricCard tone="green" label="Money received" value={money(summary.received)} detail={<span className={received.tone}>{received.text}</span>} />

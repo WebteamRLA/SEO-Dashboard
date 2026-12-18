@@ -9,29 +9,33 @@ import { formatDate, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const OUTCOMES: { value: LeadOutcome; label: string; empty: string }[] = [
-  { value: "won", label: "Won", empty: "No organic lead has been won yet." },
+  { value: "won", label: "Won", empty: "No won organic lead matches a QuickBooks client yet." },
   { value: "open", label: "Still open", empty: "No organic lead is open right now." },
   { value: "lost", label: "Lost", empty: "No organic lead has been lost." },
 ];
+
+/** Won lists only the won leads that are QuickBooks clients; a won lead with no match is in no tab. */
+const inTab = (row: LeadRevenue, tab: LeadOutcome) => row.outcome === tab && (tab !== "won" || row.client !== null);
 
 /** The organic leads by outcome, the QuickBooks client each became (if any) and what that client paid. */
 export function OrganicLeads({ rows, currency, periodText }: { rows: LeadRevenue[]; currency: string; periodText: string }) {
   const [outcome, setOutcome] = useState<LeadOutcome>("won");
   const money = (value: number) => formatMoney(value, currency);
-  const shown = rows.filter((row) => row.outcome === outcome);
+  const shown = rows.filter((row) => inTab(row, outcome));
   const matched = shown.filter((row) => row.client !== null).length;
+  const matchText = outcome === "won" ? "won and matched to a QuickBooks client" : `${matched} of ${shown.length} matched a QuickBooks client`;
 
   return (
     <Panel
       flush
       title="Organic leads"
-      description={`From search engines and AI tools, all dates · ${matched} of ${shown.length} matched a QuickBooks client · “This period” is ${periodText}`}
+      description={`From search engines and AI tools, all dates · ${matchText} · “This period” is ${periodText}`}
       actions={
         <SegmentedControl
           label="Lead outcome"
           value={outcome}
           onChange={setOutcome}
-          options={OUTCOMES.map(({ value, label }) => ({ value, label: `${label} (${rows.filter((row) => row.outcome === value).length})` }))}
+          options={OUTCOMES.map(({ value, label }) => ({ value, label: `${label} (${rows.filter((row) => inTab(row, value)).length})` }))}
         />
       }
     >
