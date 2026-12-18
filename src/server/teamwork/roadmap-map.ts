@@ -12,7 +12,8 @@ import type { Strategy, StrategyInitiative, TaggedInitiatives } from "@/lib/type
  *   that strategy, whether it is in the SEO project or a subtask in this one.
  *   Subtasks without such a tag are not shown.
  * - The strategy's description holds "Key: value" lines: Goal type, KPI target,
- *   KPI unit, KPI current, Owner team, Next review and Timeline days.
+ *   KPI unit, KPI current, Owner team, Next review, Timeline days, and Strategy:
+ *   the strategy the card is an initiative of.
  *   Other lines, such as links to outside documents, are ignored.
  * - A strategy's status is the column its card is in on the project's board
  *   (Backlog when it is in none), or Completed when the task is completed. The
@@ -105,27 +106,36 @@ function strategyTags(tags: TeamworkTags): Map<number, string> {
 
 /**
  * Finds the strategy a board card is an initiative of: the one its "S <strategy>"
- * tag names, else the card whose "Initiative:" line lists it, else itself when
- * it is a strategy's own card. Null when Teamwork does not say.
+ * tag names, else its description's "Strategy:" line, else the card whose
+ * "Initiative:" line lists it, else itself when it is a strategy's own card.
+ * Null when Teamwork does not say.
  */
 function strategyFinder(cards: readonly RoadmapTask[], tags: TeamworkTags): (card: RoadmapTask) => string | null {
   const tagNames = strategyTags(tags);
   const cardName = new Map(cards.map((card) => [nameKey(card.name), card.name.trim()]));
   // A strategy that has a card of its own is written as that card is ("AEO/GEO", not the tag's "AEO GEO").
   const strategies = new Map([...tagNames.values()].map((name) => [nameKey(name), cardName.get(nameKey(name)) ?? name]));
-  const listedBy = new Map<string, string>();
+  const listings: { by: RoadmapTask; key: string }[] = [];
   for (const card of cards) {
-    const own = nameKey(card.name);
-    for (const key of (descriptionFields(card.description).initiative ?? "").split(";").map(nameKey)) {
-      if (!key || key === own) continue;
-      strategies.set(own, card.name.trim());
-      if (!listedBy.has(key)) listedBy.set(key, card.name.trim());
+    const fields = descriptionFields(card.description);
+    const typedKey = nameKey(fields.strategy ?? "");
+    if (typedKey && !strategies.has(typedKey)) strategies.set(typedKey, cardName.get(typedKey) ?? fields.strategy!);
+    for (const key of (fields.initiative ?? "").split(";").map(nameKey)) {
+      if (key && key !== nameKey(card.name)) listings.push({ by: card, key });
     }
   }
+  // A card another card lists is an initiative, so what its own "Initiative:" line says is not a strategy's list.
+  const listed = new Set(listings.map((listing) => listing.key));
+  const listedBy = new Map<string, string>();
+  for (const { by, key } of listings) {
+    if (listed.has(nameKey(by.name))) continue;
+    strategies.set(nameKey(by.name), by.name.trim());
+    if (!listedBy.has(key)) listedBy.set(key, by.name.trim());
+  }
   return (card) => {
-    const tagged = (card.tagIds ?? []).flatMap((id) => tagNames.get(id) ?? [])[0];
+    const stated = (card.tagIds ?? []).flatMap((id) => tagNames.get(id) ?? [])[0] ?? descriptionFields(card.description).strategy;
     const key = nameKey(card.name);
-    return (tagged ? strategies.get(nameKey(tagged)) : undefined) ?? listedBy.get(key) ?? strategies.get(key) ?? null;
+    return (stated ? strategies.get(nameKey(stated)) : undefined) ?? listedBy.get(key) ?? strategies.get(key) ?? null;
   };
 }
 

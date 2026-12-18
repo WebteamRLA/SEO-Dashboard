@@ -264,6 +264,49 @@ describe("mapRoadmap", () => {
     ]);
   });
 
+  it("reads a card's strategy from its Strategy line, after its S tag and before anything guessed", () => {
+    const cards = [
+      task({ id: 1, name: "Content Expansion", displayOrder: 1, description: "Strategy:Programmatic SEO\nInitiative: Content Expansion" }),
+      task({ id: 2, name: "Link Outreach", displayOrder: 2, description: "Strategy: create seo funnel\\\nStatus: Planned" }),
+      task({ id: 3, name: "Schema", displayOrder: 3, tagIds: [5], description: "Strategy: Programmatic SEO" }),
+      task({ id: 4, name: "Revenue Tracking", displayOrder: 4, description: "Initiative: Blog layout" }),
+      task({ id: 5, name: "Blog layout", displayOrder: 5, description: "Strategy: Programmatic SEO" }),
+    ];
+    const seo = [task({ id: 61, name: "Form test", tagIds: [1] })];
+    const strategies = mapRoadmap(lists, cards, BASE, seo, tags);
+    expect(strategies.map((s) => [s.name, s.strategy])).toEqual([
+      ["Content Expansion", "Programmatic SEO"],
+      ["Link Outreach", "Create SEO Funnels"],
+      ["Schema", "AEO GEO"],
+      ["Revenue Tracking", "Revenue Tracking"],
+      ["Blog layout", "Programmatic SEO"],
+    ]);
+    // Tasks tagged with that strategy take the card's status.
+    expect(mapTaggedInitiatives(strategies, cards, BASE, seo, tags)[0]).toMatchObject({
+      strategy: "Create SEO Funnels",
+      initiatives: [{ name: "Form test", status: "Planned" }],
+    });
+  });
+
+  it("does not take a card that is itself an initiative for a strategy", () => {
+    const strategies = mapRoadmap(
+      lists,
+      [
+        task({ id: 1, name: "Free SaaS Tool", displayOrder: 1, description: "Initiative: Free SaaS Tool" }),
+        task({ id: 2, name: "Landing Pages", displayOrder: 2, description: "Initiative: Free SaaS Tool" }),
+        task({ id: 3, name: "CRO Optimization", displayOrder: 3, description: "Initiative: Landing Pages" }),
+      ],
+      BASE,
+      [],
+      {},
+    );
+    expect(strategies.map((s) => [s.name, s.strategy])).toEqual([
+      ["Free SaaS Tool", null],
+      ["Landing Pages", "CRO Optimization"],
+      ["CRO Optimization", "CRO Optimization"],
+    ]);
+  });
+
   it("gives a tagged task the status of a card with the same tag when the strategy has no card of its own", () => {
     const cards = [task({ id: 1, name: "Create BOFU page", tagIds: [1], description: "Status: In Progress" })];
     const seo = [task({ id: 61, name: "Form test", tagIds: [1] })];

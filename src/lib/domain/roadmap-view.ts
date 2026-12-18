@@ -97,6 +97,17 @@ function taggedRows(entry: TaggedInitiatives, cards: readonly InitiativeRow[]): 
   return entry.initiatives.map((initiative) => ({ initiative, strategy: card, strategyName: entry.strategy }));
 }
 
+/**
+ * The rows without a strategy's own card ("CRO Optimization" under CRO
+ * Optimization), which only repeats the strategy's name. It stays when the list
+ * has nothing else of that strategy, so no strategy goes missing.
+ */
+function withoutStrategyCards(rows: readonly InitiativeRow[]): InitiativeRow[] {
+  const isOwnCard = (row: InitiativeRow) => row.initiative.id === row.strategy.id && row.strategy.name === row.strategyName;
+  const covered = new Set(rows.filter((row) => !isOwnCard(row)).map((row) => row.strategyName));
+  return rows.filter((row) => !isOwnCard(row) || !covered.has(row.strategyName));
+}
+
 /** Everything on the roadmap, each once: the board's cards, then the tasks tagged "S <strategy>". */
 export function allRows(strategies: readonly Strategy[], tagged: readonly TaggedInitiatives[]): InitiativeRow[] {
   const cards = boardRows(strategies);
@@ -104,7 +115,7 @@ export function allRows(strategies: readonly Strategy[], tagged: readonly Tagged
   for (const row of tagged.flatMap((entry) => taggedRows(entry, cards))) {
     if (!rows.has(row.initiative.id)) rows.set(row.initiative.id, row);
   }
-  return [...rows.values()];
+  return withoutStrategyCards([...rows.values()]);
 }
 
 /**
@@ -119,11 +130,11 @@ function strategyGroups(cards: readonly InitiativeRow[], tagged: readonly Tagged
     (name): RowGroup => ({
       key: `strategy-${name}`,
       label: name,
-      rows: taggedBy.get(name) ?? cards.filter((row) => row.strategyName === name),
+      rows: taggedBy.get(name) ?? withoutStrategyCards(cards.filter((row) => row.strategyName === name)),
     }),
   );
   const unlinked = cards.filter((row) => row.strategyName === null);
-  return unlinked.length > 0 ? [...groups, { key: "strategy-none", label: "On the board, no S tag", rows: unlinked }] : groups;
+  return unlinked.length > 0 ? [...groups, { key: "strategy-none", label: "No strategy in Teamwork yet", rows: unlinked }] : groups;
 }
 
 /** "Primary" and "Secondary" first, any other goal type after. */
@@ -148,6 +159,7 @@ export function groupInitiatives(
 
   if (groupBy === "goal") {
     const goals = groupByGoal(strategies);
+    const cards = withoutStrategyCards(rows);
     const ranks = [...new Set(goals.map((goal) => priorityRank(goal.priority)))].sort();
     return ranks.map((rank) => {
       const inRank = goals.filter((goal) => priorityRank(goal.priority) === rank);
@@ -158,7 +170,7 @@ export function groupInitiatives(
           key: `goal-${goal.goal}`,
           label: goal.goal,
           goal,
-          rows: rows.filter((row) => row.strategy.goal === goal.goal),
+          rows: cards.filter((row) => row.strategy.goal === goal.goal),
         })),
       };
     });

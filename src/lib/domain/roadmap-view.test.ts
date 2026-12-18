@@ -95,7 +95,7 @@ describe("groupInitiatives", () => {
     expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
       ["Create SEO Funnels", ["bofu", "quiz"]],
       ["CRO Optimization", ["blog"]],
-      ["On the board, no S tag", ["loose"]],
+      ["No strategy in Teamwork yet", ["loose"]],
     ]);
   });
 });
@@ -117,8 +117,8 @@ describe("groupInitiatives by strategy, with S-tagged tasks", () => {
     const [section] = groupInitiatives(CARDS, "strategy", TAGGED);
     expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
       ["AEO/GEO", ["chatgpt", "site-schema"]],
-      ["CRO Optimization", ["cro", "layout"]],
-      ["On the board, no S tag", ["tool"]],
+      ["CRO Optimization", ["layout"]],
+      ["No strategy in Teamwork yet", ["tool"]],
     ]);
     // A tagged task takes its goal and owner from the strategy's card.
     expect(section!.groups[0]!.rows.map((row) => row.strategy.id)).toEqual(["aeo", "aeo"]);
@@ -129,13 +129,24 @@ describe("groupInitiatives by strategy, with S-tagged tasks", () => {
     const [section] = groupInitiatives(CARDS, "status", twice);
     expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
       ["Planned", ["chatgpt", "site-schema"]],
-      ["In Progress", ["aeo", "schema", "cro", "layout", "tool"]],
+      ["In Progress", ["schema", "layout", "tool"]],
     ]);
   });
 
   it("under Goal lists only the board's cards", () => {
     const all = groupInitiatives(CARDS, "goal", TAGGED).flatMap((section) => section.groups.flatMap((group) => ids(group.rows)));
-    expect(all).toEqual(["aeo", "schema", "cro", "layout", "tool"]);
+    expect(all).toEqual(["schema", "layout", "tool"]);
+  });
+
+  it("keeps a strategy's own card when the list has nothing else of that strategy", () => {
+    const alone = [strategy({ id: "plan", name: "Organic lead gen plan", strategy: "Organic lead gen plan" })];
+    const tasks = [{ strategy: "Organic lead gen plan", initiatives: [initiative("analysis")] }];
+    const listed = (groupBy: "status" | "goal" | "strategy", tagged = tasks) =>
+      groupInitiatives(alone, groupBy, tagged).flatMap((section) => section.groups.flatMap((group) => ids(group.rows)));
+    expect(listed("status", [])).toEqual(["plan"]);
+    expect(listed("strategy", [])).toEqual(["plan"]);
+    expect(listed("goal")).toEqual(["plan"]);
+    expect(listed("status")).toEqual(["analysis"]);
   });
 });
 
