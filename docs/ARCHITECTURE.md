@@ -120,6 +120,12 @@ form (its name is fixed on the server), and only the quiz's own fields. It still
 the website forms are switched off. All four share one handler (`server/submissions/webhook.ts`):
 only the authorization step differs.
 
+The quiz may also send how the visitor reached the site: `Referrer`, `Landing Page` and `UTM
+Source/Medium/Campaign/Term/Content`. For any form, a lead's source is the person's answer to "How
+did you find us?"; when there is none the dashboard recognises, it is read from the UTM tags, then
+the referrer (`sourceForTraffic` in `lib/domain/submission-lead.ts`). A referrer on the form's own
+site is ignored. Tracking fields are never taken for that answer or for the company's website.
+
 ## Lead state
 
 Leads come from Courtney's Teamwork project "Pipeline - Business Development" (id 761381, override

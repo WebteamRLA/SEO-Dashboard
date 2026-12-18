@@ -15,6 +15,13 @@ import { parseCustomHtmlSubmission, type CustomHtmlParse } from "./custom-html";
  *     "fields": { "Full Name": "...", "Email": "...", ... }  // FIELD_NAMES only
  *   }
  *
+ * Besides the quiz's answers, it may send how the visitor reached the site, under
+ * TRAFFIC_FIELD_NAMES, all optional: "Referrer" (the page that sent the visitor to
+ * the website: the website page's document.referrer, not the quiz frame's),
+ * "Landing Page" (the first page they saw), and the UTM tags of that visit. A
+ * lead's source is read from them when the person gave no answer to "How did you
+ * find us?" (see src/lib/domain/submission-lead.ts).
+ *
  * The form's name is fixed here, never read from the body, so the endpoint
  * cannot post into another form (a lead form in particular). Fields not in
  * FIELD_NAMES are dropped. `source` and `submitted_at` are read as for a
@@ -23,8 +30,8 @@ import { parseCustomHtmlSubmission, type CustomHtmlParse } from "./custom-html";
 
 export const PRIORITY_FINDER_FORM_NAME = "SaaS Growth Priority Finder";
 
-/** The answers kept, in the order they are shown. */
-const FIELD_NAMES = [
+/** The quiz's answers. */
+const ANSWER_FIELD_NAMES = [
   "Full Name",
   "Email",
   "Company Website",
@@ -35,6 +42,12 @@ const FIELD_NAMES = [
   "Recommended Focus",
   "Action Steps",
 ] as const;
+
+/** How the visitor reached the website. Named as the website's other forms name them. */
+const TRAFFIC_FIELD_NAMES = ["Referrer", "Landing Page", "UTM Source", "UTM Medium", "UTM Campaign", "UTM Term", "UTM Content"] as const;
+
+/** The fields kept, in the order they are shown. */
+const FIELD_NAMES = [...ANSWER_FIELD_NAMES, ...TRAFFIC_FIELD_NAMES] as const;
 
 const REQUIRED_FIELDS = ["Full Name", "Email"] as const;
 

@@ -170,6 +170,25 @@ describe("Priority Finder webhook", () => {
     expect(JSON.stringify(args().create.payload)).not.toContain("Free Audit Form");
   });
 
+  it("keeps how the visitor reached the site, under the names the website's other forms use", async () => {
+    const traffic = {
+      Referrer: "https://chatgpt.com/",
+      "Landing Page": "https://rightleftagency.com/blog/saas-seo/",
+      "UTM Source": "chatgpt.com",
+      "UTM Medium": "referral",
+      "UTM Campaign": "spring",
+      "UTM Term": "saas seo",
+      "UTM Content": "sidebar",
+      utm_source: "dropped: not one of the quiz's names",
+    };
+    await post({ ...BODY, fields: { ...BODY.fields, ...traffic } });
+    const fields = args().create.fields as { label: string; value: string }[];
+    expect(fields).toHaveLength(16);
+    expect(fields).toContainEqual({ label: "Referrer", value: "https://chatgpt.com/" });
+    expect(fields).toContainEqual({ label: "UTM Campaign", value: "spring" });
+    expect(JSON.stringify(args().create)).not.toContain("dropped");
+  });
+
   it("drops fields the quiz does not send, from the entry and from the stored body", async () => {
     await post({ ...BODY, fields: { ...BODY.fields, "Credit Card": "4111 1111 1111 1111", extra: "x".repeat(50) } });
     const stored = JSON.stringify(args().create);
