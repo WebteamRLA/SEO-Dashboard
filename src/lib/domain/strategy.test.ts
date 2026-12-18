@@ -9,6 +9,7 @@ function strategy(overrides: Partial<Strategy>): Strategy {
     priority: "Primary",
     goal: "Leads",
     name: "S",
+    strategy: null,
     initiatives: [],
     startDate: null,
     endDate: null,

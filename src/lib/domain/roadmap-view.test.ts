@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Strategy, StrategyInitiative } from "@/lib/types";
-import { DEFAULT_ROADMAP_COLUMNS, groupInitiatives, initiativeRows, readColumns, readGroupBy, rowsDone } from "./roadmap-view";
+import { boardRows, DEFAULT_ROADMAP_COLUMNS, groupInitiatives, readColumns, readGroupBy, rowsDone } from "./roadmap-view";
 
 function initiative(id: string, status = "Planned"): StrategyInitiative {
   return { id, name: id, done: status === "Completed", status, startDate: null, dueDate: null, url: null };
@@ -13,6 +13,7 @@ function strategy(overrides: Partial<Strategy>): Strategy {
     priority: "Primary",
     goal: "Leads",
     name: "S",
+    strategy: null,
     initiatives: [],
     startDate: null,
     endDate: null,
@@ -39,41 +40,102 @@ const STRATEGIES = [
 
 const ids = (rows: { initiative: StrategyInitiative }[]) => rows.map((row) => row.initiative.id);
 
-describe("initiativeRows", () => {
-  it("lists initiatives in strategy order", () => {
-    expect(ids(initiativeRows(STRATEGIES))).toEqual(["bofu", "schema", "blog", "pr"]);
-  });
-});
-
 describe("groupInitiatives", () => {
-  it("groups by status in workflow order, only statuses in use, unknown ones last", () => {
-    const [section] = groupInitiatives(STRATEGIES, "status");
-    expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
-      ["Planned", ["bofu"]],
-      ["In Progress", ["blog"]],
-      ["Completed", ["schema"]],
-      ["Blocked", ["pr"]],
+  it("under None lists every card of the Teamwork board by its column, in workflow order, unknown columns last", () => {
+    const [section] = groupInitiatives(
+      [
+        strategy({ id: "tw-1", name: "Create BOFU page", sortOrder: 0, status: "In Progress", startDate: "2026-05-18", endDate: "2026-08-18", taskUrl: "https://t/1" }),
+        strategy({ id: "tw-2", name: "Content Expansion", sortOrder: 1, status: "Planned", initiatives: [initiative("tagged", "Planned")] }),
+        strategy({ id: "tw-3", name: "Blog layout", sortOrder: 2, status: "Completed" }),
+        strategy({ id: "tw-4", name: "Link Outreach", sortOrder: 3, status: "On hold" }),
+        strategy({ id: "tw-5", name: "New idea", sortOrder: 4, status: "Backlog" }),
+        strategy({ id: "tw-6", name: "Free SaaS Tool", sortOrder: 5, status: "In Progress" }),
+      ],
+      "status",
+    );
+    expect(section!.groups.map((group) => [group.label, group.rows.map((row) => row.initiative.name)])).toEqual([
+      ["Backlog", ["New idea"]],
+      ["Planned", ["Content Expansion"]],
+      ["In Progress", ["Create BOFU page", "Free SaaS Tool"]],
+      ["Completed", ["Blog layout"]],
+      ["On hold", ["Link Outreach"]],
     ]);
+    expect(section!.groups[2]!.rows[0]!.initiative).toEqual({
+      id: "tw-1",
+      name: "Create BOFU page",
+      done: false,
+      status: "In Progress",
+      startDate: "2026-05-18",
+      dueDate: "2026-08-18",
+      url: "https://t/1",
+    });
+    expect(section!.groups[3]!.rows[0]!.initiative.done).toBe(true);
   });
 
-  it("groups by goal under Primary goals and Secondary goals", () => {
+  it("groups the board's cards by goal under Primary goals and Secondary goals", () => {
     const sections = groupInitiatives(STRATEGIES, "goal");
     expect(sections.map((section) => [section.label, section.groups.map((group) => [group.label, ids(group.rows)])])).toEqual([
-      ["Primary goals", [["Leads", ["bofu", "schema"]]]],
-      ["Secondary goals", [["Traffic", ["blog"]]]],
-      ["Other goals", [["Brand", ["pr"]]]],
+      ["Primary goals", [["Leads", ["funnels", "magnet"]]]],
+      ["Secondary goals", [["Traffic", ["traffic"]]]],
+      ["Other goals", [["Brand", ["odd"]]]],
     ]);
     expect(sections[0]!.groups[0]!.goal?.strategies).toHaveLength(2);
   });
 
-  it("groups by strategy and keeps strategies without initiatives", () => {
-    const [section] = groupInitiatives(STRATEGIES, "strategy");
-    expect(section!.groups.map((group) => [group.strategy?.id, ids(group.rows)])).toEqual([
-      ["funnels", ["bofu", "schema"]],
-      ["magnet", []],
-      ["traffic", ["blog"]],
-      ["odd", ["pr"]],
+  it("groups the board's cards by the strategy they belong to, those without one last", () => {
+    const [section] = groupInitiatives(
+      [
+        strategy({ id: "loose", sortOrder: 0 }),
+        strategy({ id: "bofu", sortOrder: 1, strategy: "Create SEO Funnels" }),
+        strategy({ id: "blog", sortOrder: 2, strategy: "CRO Optimization", initiatives: [initiative("tagged")] }),
+        strategy({ id: "quiz", sortOrder: 3, strategy: "Create SEO Funnels" }),
+      ],
+      "strategy",
+    );
+    expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
+      ["Create SEO Funnels", ["bofu", "quiz"]],
+      ["CRO Optimization", ["blog"]],
+      ["On the board, no S tag", ["loose"]],
     ]);
+  });
+});
+
+describe("groupInitiatives by strategy, with S-tagged tasks", () => {
+  const CARDS = [
+    strategy({ id: "aeo", sortOrder: 0, name: "AEO/GEO", strategy: "AEO/GEO" }),
+    strategy({ id: "schema", sortOrder: 1, name: "Schema", strategy: "AEO/GEO" }),
+    strategy({ id: "cro", sortOrder: 2, name: "CRO Optimization", strategy: "CRO Optimization" }),
+    strategy({ id: "layout", sortOrder: 3, name: "Blog layout", strategy: "CRO Optimization" }),
+    strategy({ id: "tool", sortOrder: 4, name: "Free SaaS Tool" }),
+  ];
+  const TAGGED = [
+    { strategy: "AEO/GEO", initiatives: [initiative("chatgpt"), initiative("site-schema")] },
+    { strategy: "Backlink", initiatives: [initiative("outreach")] },
+  ];
+
+  it("lists a strategy's tagged tasks when it has any, and its board cards when it has none", () => {
+    const [section] = groupInitiatives(CARDS, "strategy", TAGGED);
+    expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
+      ["AEO/GEO", ["chatgpt", "site-schema"]],
+      ["CRO Optimization", ["cro", "layout"]],
+      ["On the board, no S tag", ["tool"]],
+    ]);
+    // A tagged task takes its goal and owner from the strategy's card.
+    expect(section!.groups[0]!.rows.map((row) => row.strategy.id)).toEqual(["aeo", "aeo"]);
+  });
+
+  it("under None lists the board's cards and the tagged tasks, each once, without tasks whose strategy has no card", () => {
+    const twice = [...TAGGED, { strategy: "CRO Optimization", initiatives: [initiative("chatgpt"), initiative("tool")] }];
+    const [section] = groupInitiatives(CARDS, "status", twice);
+    expect(section!.groups.map((group) => [group.label, ids(group.rows)])).toEqual([
+      ["Planned", ["chatgpt", "site-schema"]],
+      ["In Progress", ["aeo", "schema", "cro", "layout", "tool"]],
+    ]);
+  });
+
+  it("under Goal lists only the board's cards", () => {
+    const all = groupInitiatives(CARDS, "goal", TAGGED).flatMap((section) => section.groups.flatMap((group) => ids(group.rows)));
+    expect(all).toEqual(["aeo", "schema", "cro", "layout", "tool"]);
   });
 });
 
@@ -93,11 +155,8 @@ describe("saved view choices", () => {
 });
 
 describe("rowsDone", () => {
-  it("counts the completed share of a goal’s initiatives, and nothing when it has none", () => {
-    const rows = initiativeRows([
-      strategy({ id: "a", initiatives: [initiative("1", "Completed"), initiative("2")] }),
-      strategy({ id: "b", sortOrder: 1, initiatives: [initiative("3", "Completed"), initiative("4"), initiative("5")] }),
-    ]);
+  it("counts the completed share of a group's cards, and nothing when it has none", () => {
+    const rows = boardRows(["Completed", "Planned", "Completed", "In Progress", "Backlog"].map((status, index) => strategy({ id: String(index), status })));
     expect(rowsDone(rows)).toBe(40);
     expect(rowsDone([])).toBeNull();
   });

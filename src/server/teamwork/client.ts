@@ -1,4 +1,5 @@
 import "server-only";
+import type { TeamworkStage } from "@/lib/domain/teamwork-lead-card";
 import { createSwrCache } from "@/server/cache/swr";
 import { getTeamworkConfig, type TeamworkConfig } from "./config";
 import type { RoadmapTask, RoadmapTasklist, TeamworkTags } from "./roadmap-map";
@@ -101,6 +102,8 @@ export interface RoadmapProject {
   tasklists: RoadmapTasklist[];
   tasks: RoadmapTask[];
   tags: TeamworkTags;
+  /** The board's columns, which are the strategies' statuses. Empty when the project has no board. */
+  stages: TeamworkStage[];
   projectName: string;
   projectUrl: string;
   baseUrl: string;
@@ -116,16 +119,21 @@ async function roadmapSource() {
   const load = async (): Promise<RoadmapProject> => {
     const [lists, tasks, project] = await Promise.all([
       get<{ tasklists?: RoadmapTasklist[] }>(config, `/projects/api/v3/projects/${id}/tasklists.json?pageSize=200`),
-      get<{ tasks?: RoadmapTask[]; included?: { tags?: TeamworkTags } }>(
+      get<{ tasks?: RoadmapTask[]; included?: { tags?: TeamworkTags; workflows?: Record<string, { id: number }> } }>(
         config,
-        `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&include=tags&pageSize=500`,
+        `/projects/api/v3/projects/${id}/tasks.json?includeCompletedTasks=true&include=tags,workflows&pageSize=500`,
       ),
       get<{ project?: { name?: string } }>(config, `/projects/api/v3/projects/${id}.json`),
     ]);
+    const workflowId = Object.values(tasks.included?.workflows ?? {})[0]?.id;
+    const board = workflowId
+      ? await get<{ stages?: TeamworkStage[] }>(config, `/projects/api/v3/workflows/${workflowId}/stages.json?pageSize=100`)
+      : {};
     return {
       tasklists: lists.tasklists ?? [],
       tasks: tasks.tasks ?? [],
       tags: tasks.included?.tags ?? {},
+      stages: board.stages ?? [],
       projectName: project.project?.name ?? "SEO Roadmap",
       projectUrl: `${config.baseUrl}/app/projects/${id}/tasks/list`,
       baseUrl: config.baseUrl,

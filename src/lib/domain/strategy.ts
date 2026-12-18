@@ -10,7 +10,10 @@ import type { Strategy } from "@/lib/types/strategy";
  * The status of an open initiative with no status, no progress and no
  * strategy status in Teamwork. Statuses are read from Teamwork, never set here.
  */
-export const DEFAULT_INITIATIVE_STATUS = "Not started";
+export const DEFAULT_INITIATIVE_STATUS = "Planned";
+
+/** True for a status that means the work is finished. */
+export const isDoneStatus = (status: string) => /^(completed|done)$/i.test(status.trim());
 
 const NUMBER = String.raw`(\d[\d,]*(?:\.\d+)?)\s*([kKmM])?`;
 const KPI_PATTERN = new RegExp(String.raw`\$?\s*${NUMBER}(?:\s*[-–]\s*\$?\s*${NUMBER})?`);
@@ -71,7 +74,7 @@ export function summarizeStrategies(strategies: readonly Strategy[]): StrategySu
     total: strategies.length,
     inProgress: strategies.filter((strategy) => isStatus(strategy, "in progress")).length,
     planned: strategies.filter((strategy) => isStatus(strategy, "planned")).length,
-    completed: strategies.filter((strategy) => isStatus(strategy, "completed") || isStatus(strategy, "done")).length,
+    completed: strategies.filter((strategy) => isDoneStatus(strategy.status)).length,
     averageAchievement: mean(achievements),
     measured: achievements.length,
     averageWork: mean(strategies.map((strategy) => strategy.workProgress).filter((value): value is number => value !== null)),

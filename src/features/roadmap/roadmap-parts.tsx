@@ -18,12 +18,12 @@ export function statusTone(status: string): StatusTone {
 
 export type BarKind = "done" | "active" | "planned" | "other";
 
-/** Where a status sits on the board: In Review counts as work under way, Pending as not started yet. */
+/** Where a status sits on the board: In Review counts as work under way, Pending and Backlog as not started yet. */
 export function barKind(status: string): BarKind {
   const value = status.trim().toLowerCase();
   if (value === "completed" || value === "done") return "done";
   if (value === "in progress" || value === "in review") return "active";
-  if (value === "planned" || value === "pending") return "planned";
+  if (value === "planned" || value === "pending" || value === "backlog") return "planned";
   return "other";
 }
 

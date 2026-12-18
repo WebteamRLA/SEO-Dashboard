@@ -5,7 +5,7 @@ export interface StrategyInitiative {
   id: string;
   name: string;
   done: boolean;
-  /** "Planned", "In Progress", or "Completed" once the task is completed: from its description's "Status:" line. */
+  /** "Planned", "In Progress", "Completed"…: its own status in Teamwork, else its strategy's. */
   status: string;
   startDate: ISODate | null;
   dueDate: ISODate | null;
@@ -13,10 +13,16 @@ export interface StrategyInitiative {
   url: string | null;
 }
 
+/** A strategy and everything tagged "S <strategy>" in Teamwork: SEO tasks, and roadmap cards. */
+export interface TaggedInitiatives {
+  strategy: string;
+  initiatives: StrategyInitiative[];
+}
+
 /**
  * One SEO strategy from the "SEO Roadmap" project in Teamwork: a top-level
  * task. Its task list is the goal it serves, tasks tagged "S <name>" its initiatives,
- * and the KPI, owner, status and links come from the "Key: value" lines of its
+ * its board column the status, and the KPI, owner and links come from the "Key: value" lines of its
  * description.
  */
 export interface Strategy {
@@ -29,6 +35,8 @@ export interface Strategy {
   goal: string;
   /** The strategy: the task's name, e.g. "Create SEO Funnels". */
   name: string;
+  /** The strategy this board card is an initiative of ("Create SEO Funnels"); null when Teamwork does not say. */
+  strategy: string | null;
   initiatives: StrategyInitiative[];
   startDate: ISODate | null;
   endDate: ISODate | null;
@@ -43,7 +51,7 @@ export interface Strategy {
   owner: string | null;
   /** Work done, 0-100: the task's progress in Teamwork. */
   workProgress: number | null;
-  /** "In Progress", "Planned", or "Completed" once the task is completed. */
+  /** The task's board column in Teamwork ("Planned", "In Progress"), or "Completed" once the task is completed. */
   status: string;
   /** The strategy's task in Teamwork. */
   taskUrl: string | null;

@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
-import { CheckCircle2, ChevronRight, Circle, Columns3, Layers, Target } from "lucide-react";
+import { CheckCircle2, Circle, Columns3, Layers, Target } from "lucide-react";
 import { ExternalLink } from "@/components/data/external-link";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ import {
 } from "@/lib/domain/roadmap-view";
 import { reviewState } from "@/lib/domain/strategy";
 import { formatDate, formatNumber } from "@/lib/format";
-import type { Strategy } from "@/lib/types";
+import type { Strategy, TaggedInitiatives } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { barKind, GroupChevron, PercentCell, statusTone } from "./roadmap-parts";
 
@@ -51,18 +51,21 @@ function DateCell({ date, today, finished }: { date: string | null; today: strin
   );
 }
 
-function StrategyButton({ strategy, onOpen, className }: { strategy: Strategy; onOpen: OpenStrategy; className?: string }) {
+/** The strategy an initiative belongs to; opens its board card's details (KPI, owner, review). */
+function StrategyCell({ row, onOpen }: { row: InitiativeRow; onOpen: OpenStrategy }) {
+  const { strategy: card, strategyName } = row;
   return (
     <button
       type="button"
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpen(strategy.id);
-      }}
-      className={cn("max-w-full truncate rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring", className)}
-      title={`Open ${strategy.name}`}
+      onClick={() => onOpen(card.id)}
+      className={cn(
+        "block max-w-full truncate rounded text-left outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring",
+        strategyName ? "text-ink-body" : "text-ink-quiet",
+      )}
+      title={`Open details of ${card.name}`}
     >
-      {strategy.name}
+      {strategyName ?? "Not set"}
+      <span className="sr-only">: details of {card.name}</span>
     </button>
   );
 }
@@ -71,7 +74,7 @@ function cell(column: RoadmapColumn, row: InitiativeRow, today: string, onOpen: 
   const { initiative, strategy } = row;
   switch (column) {
     case "strategy":
-      return <StrategyButton strategy={strategy} onOpen={onOpen} className="block text-ink-body" />;
+      return <StrategyCell row={row} onOpen={onOpen} />;
     case "goal":
       return <span className="block truncate text-ink-body">{strategy.goal}</span>;
     case "goalType":
@@ -97,23 +100,16 @@ const COLUMN_CLASS: Record<RoadmapColumn, string> = {
   nextReview: "w-[110px]",
 };
 
-const COLUMN_HINT: Partial<Record<RoadmapColumn, string>> = {
-  owner: "Its strategy's owner",
-  nextReview: "Its strategy's next review",
-};
-
 function GroupHeader({
   group,
   groupBy,
   open,
   onToggle,
-  onOpen,
 }: {
   group: RowGroup;
   groupBy: RoadmapGroupBy;
   open: boolean;
   onToggle: () => void;
-  onOpen: OpenStrategy;
 }) {
   const count = `${formatNumber(group.rows.length)} ${group.rows.length === 1 ? "initiative" : "initiatives"}`;
   const toggle = (
@@ -129,62 +125,28 @@ function GroupHeader({
       <GroupChevron open={open} />
       {groupBy === "status" ? (
         <StatusBadge tone={statusTone(group.label)} label={group.label} />
-      ) : groupBy === "goal" ? (
+      ) : (
         <>
-          <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden />
+          {groupBy === "goal" ? <Target className="size-4 shrink-0 text-tone-info-fg" aria-hidden /> : null}
           <span className="truncate text-sm font-semibold text-ink">{group.label}</span>
         </>
-      ) : (
-        <span className="sr-only">{open ? "Hide" : "Show"} initiatives of</span>
       )}
     </button>
   );
 
   let body: ReactNode;
-  if (groupBy === "strategy" && group.strategy) {
-    const strategy = group.strategy;
-    body = (
-      <>
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {toggle}
-          <StrategyButton strategy={strategy} onOpen={onOpen} className="text-sm font-semibold text-ink" />
-          <Tag className="h-5 text-[11px]">{strategy.goal}</Tag>
-          <StatusBadge tone={statusTone(strategy.status)} label={strategy.status} />
-          <span className="text-xs font-normal text-ink-quiet">{count}</span>
-        </div>
-        <div className="flex items-center gap-5">
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[11px] font-medium text-ink-quiet">Task done</span>
-            <PercentCell
-              label={`${strategy.name}: task done`}
-              percent={strategy.workProgress}
-              good={barKind(strategy.status) === "done" || (strategy.workProgress ?? 0) >= 100}
-              empty="No initiatives"
-            />
-          </div>
-          <Button variant="ghost" size="sm" className="text-ink-body" onClick={() => onOpen(strategy.id)}>
-            Details
-            <span className="sr-only"> of {strategy.name}</span>
-            <ChevronRight className="size-3.5" aria-hidden />
-          </Button>
-        </div>
-      </>
-    );
-  } else if (groupBy === "goal" && group.goal) {
-    const goal = group.goal;
-    // Across every strategy of the goal, so it reads the same way as a strategy’s own Task done.
+  if (groupBy !== "status") {
+    // The share of the group's board cards that are completed.
     const done = rowsDone(group.rows);
     body = (
       <>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {toggle}
-          <span className="text-xs font-normal text-ink-quiet">
-            {formatNumber(goal.strategies.length)} {goal.strategies.length === 1 ? "strategy" : "strategies"} · {count}
-          </span>
+          <span className="text-xs font-normal text-ink-quiet">{count}</span>
         </div>
         <div className="flex flex-col gap-0.5">
           <span className="text-[11px] font-medium text-ink-quiet">Task done</span>
-          <PercentCell label={`${goal.goal}: task done`} percent={done} good={(done ?? 0) >= 100} empty="No initiatives" />
+          <PercentCell label={`${group.label}: task done`} percent={done} good={(done ?? 0) >= 100} empty="No initiatives" />
         </div>
       </>
     );
@@ -280,18 +242,19 @@ function Toolbar({
  */
 export function RoadmapList({
   strategies,
+  tagged,
   today,
   onOpen,
 }: {
   strategies: Strategy[];
+  tagged: TaggedInitiatives[];
   today: string;
   onOpen: OpenStrategy;
 }) {
   const [groupBy, setGroupBy] = useState<RoadmapGroupBy>("status");
   const [columns, setColumns] = useState<RoadmapColumn[]>([...DEFAULT_ROADMAP_COLUMNS]);
-  // Groups the viewer has opened or closed. Under None the status groups start open;
-  // goals and strategies start closed, so those read as an overview until one is opened.
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
+  // Groups the viewer has closed. Every group starts open.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
 
   // Read the saved view once after hydration, so the server and first client render match.
   useEffect(() => {
@@ -316,7 +279,7 @@ export function RoadmapList({
 
   const changeGroupBy = (value: RoadmapGroupBy) => {
     setGroupBy(value);
-    setToggled(new Set());
+    setClosed(new Set());
     save({ groupBy: value, columns });
   };
   const changeColumns = (value: RoadmapColumn[]) => {
@@ -324,15 +287,15 @@ export function RoadmapList({
     save({ groupBy, columns: value });
   };
   const toggle = (key: string) =>
-    setToggled((current) => {
+    setClosed((current) => {
       const next = new Set(current);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
     });
 
-  const sections = groupInitiatives(strategies, groupBy);
-  const total = strategies.reduce((sum, strategy) => sum + strategy.initiatives.length, 0);
+  const sections = groupInitiatives(strategies, groupBy, tagged);
+  const total = sections.flatMap((section) => section.groups).reduce((sum, group) => sum + group.rows.length, 0);
   const span = columns.length + 2;
 
   return (
@@ -349,7 +312,7 @@ export function RoadmapList({
                 Status
               </th>
               {columns.map((column) => (
-                <th key={column} scope="col" title={COLUMN_HINT[column]} className={cn("px-3 py-2 font-medium whitespace-nowrap", COLUMN_CLASS[column])}>
+                <th key={column} scope="col" className={cn("px-3 py-2 font-medium whitespace-nowrap", COLUMN_CLASS[column])}>
                   {ROADMAP_COLUMNS.find((option) => option.value === column)?.label}
                 </th>
               ))}
@@ -371,12 +334,12 @@ export function RoadmapList({
                 </tbody>
               ) : null}
               {section.groups.map((group) => {
-                const open = (groupBy === "status") !== toggled.has(group.key);
+                const open = !closed.has(group.key);
                 return (
                   <tbody key={group.key} aria-label={group.label}>
                     <tr className="border-b border-line-soft bg-[#FBFBFC] transition-colors hover:bg-tone-info-bg/30 dark:bg-muted/20">
                       <th scope="rowgroup" colSpan={span} className="px-5 py-2.5 text-left font-normal">
-                        <GroupHeader group={group} groupBy={groupBy} open={open} onToggle={() => toggle(group.key)} onOpen={onOpen} />
+                        <GroupHeader group={group} groupBy={groupBy} open={open} onToggle={() => toggle(group.key)} />
                       </th>
                     </tr>
                     {open && group.rows.length === 0 ? (
@@ -388,7 +351,7 @@ export function RoadmapList({
                     ) : null}
                     {open
                       ? group.rows.map((row) => (
-                          <tr key={`${row.strategy.id}:${row.initiative.id}`} className="border-b border-line-soft transition-colors hover:bg-[#1118270a]">
+                          <tr key={row.initiative.id} className="border-b border-line-soft transition-colors hover:bg-[#1118270a]">
                             <td className="py-2.5 pr-3 pl-12">
                               <div className="flex items-start gap-2">
                                 {row.initiative.done ? (

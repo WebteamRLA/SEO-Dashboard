@@ -1,5 +1,6 @@
-import { DEFAULT_INITIATIVE_STATUS } from "@/lib/domain/strategy";
-import type { Strategy, StrategyInitiative } from "@/lib/types";
+import { DEFAULT_INITIATIVE_STATUS, isDoneStatus } from "@/lib/domain/strategy";
+import { TEAMWORK_BACKLOG_STAGE, type TeamworkStage } from "@/lib/domain/teamwork-lead-card";
+import type { Strategy, StrategyInitiative, TaggedInitiatives } from "@/lib/types";
 
 /**
  * Pure mapping from the Teamwork "SEO Roadmap" project to strategies. No
@@ -11,12 +12,16 @@ import type { Strategy, StrategyInitiative } from "@/lib/types";
  *   that strategy, whether it is in the SEO project or a subtask in this one.
  *   Subtasks without such a tag are not shown.
  * - The strategy's description holds "Key: value" lines: Goal type, KPI target,
- *   KPI unit, KPI current, Owner team, Status, Next review and Timeline days.
+ *   KPI unit, KPI current, Owner team, Next review and Timeline days.
  *   Other lines, such as links to outside documents, are ignored.
- * - An initiative's status is what Teamwork holds: Completed when the task
- *   is completed, else its description's "Status:" line (Pending, In Review…),
- *   else In Progress when its progress is above 0, else its strategy's status
- *   (the one the board shows), else Not started.
+ * - A strategy's status is the column its card is in on the project's board
+ *   (Backlog when it is in none), or Completed when the task is completed. The
+ *   description's "Status:" line counts only while the project has no columns.
+ * - An initiative's status is Completed when the task is completed, else its
+ *   own column on the same board, else its description's "Status:" line
+ *   (Pending, In Review…), else Completed when its strategy is, else In
+ *   Progress when its progress is above 0, else its strategy's status, else
+ *   Planned. Columns of the SEO project's own board are not statuses.
  */
 
 export interface RoadmapTask {
@@ -32,6 +37,7 @@ export interface RoadmapTask {
   displayOrder?: number | null;
   updatedAt?: string | null;
   tagIds?: number[] | null;
+  workflowStages?: { workflowId: number; stageId: number }[] | null;
 }
 
 export type TeamworkTags = Record<string, { id: number; name?: string }>;
@@ -75,8 +81,11 @@ const day = (value: string | null | undefined): string | null => (value && /^\d{
 const taskLink = (baseUrl: string, id: number) => `${baseUrl}/app/tasks/${id}`;
 const byOrder = (a: RoadmapTask, b: RoadmapTask) => (a.displayOrder ?? 0) - (b.displayOrder ?? 0) || a.id - b.id;
 
-/** A name as letters and digits only, so the tag "S AEO GEO" finds the strategy "AEO/GEO". */
-const nameKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/**
+ * A name as letters and digits only, without a plural ending, so the tag "S AEO GEO"
+ * finds the strategy "AEO/GEO" and "S Monthly Blog Posts" finds "Monthly Blog Post".
+ */
+const nameKey = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").replace(/s$/, "");
 
 /** Open tasks first, then by due date, undated last. */
 const byDue = (a: RoadmapTask, b: RoadmapTask) =>
@@ -84,32 +93,81 @@ const byDue = (a: RoadmapTask, b: RoadmapTask) =>
   (day(a.dueDate) ?? "9999").localeCompare(day(b.dueDate) ?? "9999") ||
   a.id - b.id;
 
-/** The tasks carrying an "S <strategy>" tag, by the strategy name's key. */
-function tasksByStrategy(tasks: readonly RoadmapTask[], tags: TeamworkTags): Map<string, RoadmapTask[]> {
-  const strategyOfTag = new Map<number, string>();
+/** The strategy each "S <strategy>" tag names, by tag id. */
+function strategyTags(tags: TeamworkTags): Map<number, string> {
+  const names = new Map<number, string>();
   for (const tag of Object.values(tags)) {
     const name = /^S\s+(.+)$/.exec(tag.name?.trim() ?? "")?.[1];
-    if (name) strategyOfTag.set(tag.id, nameKey(name));
+    if (name) names.set(tag.id, name);
   }
+  return names;
+}
+
+/**
+ * Finds the strategy a board card is an initiative of: the one its "S <strategy>"
+ * tag names, else the card whose "Initiative:" line lists it, else itself when
+ * it is a strategy's own card. Null when Teamwork does not say.
+ */
+function strategyFinder(cards: readonly RoadmapTask[], tags: TeamworkTags): (card: RoadmapTask) => string | null {
+  const tagNames = strategyTags(tags);
+  const cardName = new Map(cards.map((card) => [nameKey(card.name), card.name.trim()]));
+  // A strategy that has a card of its own is written as that card is ("AEO/GEO", not the tag's "AEO GEO").
+  const strategies = new Map([...tagNames.values()].map((name) => [nameKey(name), cardName.get(nameKey(name)) ?? name]));
+  const listedBy = new Map<string, string>();
+  for (const card of cards) {
+    const own = nameKey(card.name);
+    for (const key of (descriptionFields(card.description).initiative ?? "").split(";").map(nameKey)) {
+      if (!key || key === own) continue;
+      strategies.set(own, card.name.trim());
+      if (!listedBy.has(key)) listedBy.set(key, card.name.trim());
+    }
+  }
+  return (card) => {
+    const tagged = (card.tagIds ?? []).flatMap((id) => tagNames.get(id) ?? [])[0];
+    const key = nameKey(card.name);
+    return (tagged ? strategies.get(nameKey(tagged)) : undefined) ?? listedBy.get(key) ?? strategies.get(key) ?? null;
+  };
+}
+
+/** The tasks carrying an "S <strategy>" tag, by the strategy name's key. */
+function tasksByStrategy(tasks: readonly RoadmapTask[], tags: TeamworkTags): Map<string, RoadmapTask[]> {
+  const strategyOfTag = strategyTags(tags);
   const found = new Map<string, RoadmapTask[]>();
   for (const task of [...tasks].sort(byDue)) {
-    for (const key of new Set((task.tagIds ?? []).flatMap((id) => strategyOfTag.get(id) ?? []))) {
+    for (const key of new Set((task.tagIds ?? []).flatMap((id) => (strategyOfTag.has(id) ? [nameKey(strategyOfTag.get(id)!)] : [])))) {
       found.set(key, [...(found.get(key) ?? []), task]);
     }
   }
   return found;
 }
 
-function toInitiative(task: RoadmapTask, strategyStatus: string, baseUrl: string): StrategyInitiative {
-  const done = task.status === "completed";
+/** The board column a task is in, or null when it is in none of `stages` (the Backlog, or another project's board). */
+function columnOf(task: RoadmapTask, stages: readonly TeamworkStage[]): string | null {
+  const ids = new Set((task.workflowStages ?? []).map((entry) => entry.stageId).filter((id) => id !== TEAMWORK_BACKLOG_STAGE));
+  return stages.find((stage) => ids.has(stage.id))?.name.trim() || null;
+}
+
+function strategyStatusOf(task: RoadmapTask, typed: string | undefined, stages: readonly TeamworkStage[]): string {
+  if (task.status === "completed") return "Completed";
+  if (stages.length > 0) return columnOf(task, stages) ?? "Backlog";
+  return typed || "Not set";
+}
+
+function initiativeStatusOf(task: RoadmapTask, strategyStatus: string, stages: readonly TeamworkStage[]): string {
+  if (task.status === "completed") return "Completed";
+  const own = columnOf(task, stages) ?? descriptionFields(task.description).status;
+  if (own) return own;
+  if ((task.progress ?? 0) > 0 && !isDoneStatus(strategyStatus)) return "In Progress";
+  return strategyStatus === "Not set" ? DEFAULT_INITIATIVE_STATUS : strategyStatus;
+}
+
+function toInitiative(task: RoadmapTask, strategyStatus: string, baseUrl: string, stages: readonly TeamworkStage[]): StrategyInitiative {
+  const status = initiativeStatusOf(task, strategyStatus, stages);
   return {
     id: `tw-${task.id}`,
     name: task.name.trim(),
-    done,
-    status: done
-      ? "Completed"
-      : descriptionFields(task.description).status ||
-        ((task.progress ?? 0) > 0 ? "In Progress" : strategyStatus === "Not set" ? DEFAULT_INITIATIVE_STATUS : strategyStatus),
+    done: isDoneStatus(status),
+    status,
     startDate: day(task.startDate),
     dueDate: day(task.dueDate),
     url: taskLink(baseUrl, task.id),
@@ -119,8 +177,8 @@ function toInitiative(task: RoadmapTask, strategyStatus: string, baseUrl: string
 /**
  * How far a strategy has got: the share of its initiatives that are completed,
  * so the figure always agrees with the initiatives listed under it. A strategy
- * with no initiatives has nothing to count and reports nothing, unless Teamwork
- * has the strategy itself completed.
+ * with no initiatives has nothing to count and reports nothing, unless the
+ * strategy itself is completed.
  */
 function workDoneOf(initiatives: readonly StrategyInitiative[], done: boolean): number | null {
   if (initiatives.length === 0) return done ? 100 : null;
@@ -139,6 +197,8 @@ export function mapRoadmap(
   /** The SEO project's tasks, and the tags of both projects. */
   seoTasks: readonly RoadmapTask[],
   tags: TeamworkTags,
+  /** The roadmap project's board columns; none when it has no board. */
+  stages: readonly TeamworkStage[] = [],
 ): Strategy[] {
   const tagged = tasksByStrategy([...tasks.filter((task) => task.parentTaskId), ...seoTasks], tags);
   const listOrder = new Map(tasklists.map((list, index) => [list.id, index]));
@@ -148,18 +208,28 @@ export function mapRoadmap(
     .filter((task) => !task.parentTaskId)
     .sort((a, b) => (listOrder.get(a.tasklistId ?? -1) ?? 999) - (listOrder.get(b.tasklistId ?? -1) ?? 999) || byOrder(a, b));
 
-  return tops.map((task, index): Strategy => {
+  // A goal is Primary or Secondary as a whole, so a card that does not say takes what its goal's other cards state.
+  const goalTypes = new Map<string, string>();
+  const cards = tops.map((task) => {
     const fields = descriptionFields(task.description);
-    const done = task.status === "completed";
-    const status = done ? "Completed" : fields.status || "Not set";
-    const initiatives = (tagged.get(nameKey(task.name)) ?? []).map((item) => toInitiative(item, status, baseUrl));
+    const goal = listName.get(task.tasklistId ?? -1) || fields.goal || "Other";
+    const goalType = (fields["goal type"] ?? "").replace(/\s*goal$/i, "");
+    if (goalType && !goalTypes.has(goal)) goalTypes.set(goal, goalType);
+    return { task, fields, goal, goalType };
+  });
+
+  const strategyOf = strategyFinder(tops, tags);
+  return cards.map(({ task, fields, goal, goalType }, index): Strategy => {
+    const status = strategyStatusOf(task, fields.status, stages);
+    const initiatives = (tagged.get(nameKey(task.name)) ?? []).map((item) => toInitiative(item, status, baseUrl, stages));
     const days = fields["timeline days"] ? Number.parseInt(fields["timeline days"], 10) : Number.NaN;
     return {
       id: `tw-${task.id}`,
       sortOrder: index,
-      priority: (fields["goal type"] ?? "").replace(/\s*goal$/i, "") || "Other",
-      goal: listName.get(task.tasklistId ?? -1) || fields.goal || "Other",
+      priority: goalType || goalTypes.get(goal) || "Other",
+      goal,
       name: task.name.trim(),
+      strategy: strategyOf(task),
       initiatives,
       startDate: day(task.startDate),
       endDate: day(task.dueDate),
@@ -169,10 +239,44 @@ export function mapRoadmap(
       kpiCurrent: fields["kpi current"] ?? null,
       kpiUnit: fields["kpi unit"] ?? null,
       owner: fields["owner team"] ?? fields.owner ?? null,
-      workProgress: workDoneOf(initiatives, done),
+      workProgress: workDoneOf(initiatives, isDoneStatus(status)),
       status,
       taskUrl: taskLink(baseUrl, task.id),
       updatedAt: task.updatedAt ?? "",
+    };
+  });
+}
+
+/**
+ * Everything tagged "S <strategy>", by strategy, in the order the tags are
+ * listed, strategies known only by their tag included. `strategies` is
+ * mapRoadmap's result.
+ */
+export function mapTaggedInitiatives(
+  strategies: readonly Strategy[],
+  tasks: readonly RoadmapTask[],
+  baseUrl: string,
+  seoTasks: readonly RoadmapTask[],
+  tags: TeamworkTags,
+  stages: readonly TeamworkStage[] = [],
+): TaggedInitiatives[] {
+  const cardOf = new Map(strategies.map((strategy) => [strategy.id, strategy]));
+  const tagged = tasksByStrategy([...tasks, ...seoTasks], tags);
+  const names = new Map([...strategyTags(tags).values()].map((name) => [nameKey(name), name]));
+  return [...names].flatMap(([key, name]) => {
+    const items = tagged.get(key);
+    if (!items) return [];
+    const own = strategies.find((strategy) => nameKey(strategy.name) === key);
+    // Without a card of its own, the strategy's status is that of the first card that belongs to it.
+    const status = (own ?? strategies.find((strategy) => nameKey(strategy.strategy ?? "") === key))?.status ?? "Not set";
+    return {
+      strategy: own?.name ?? name,
+      initiatives: items.map((item) => {
+        const initiative = toInitiative(item, status, baseUrl, stages);
+        const card = cardOf.get(initiative.id);
+        // A tagged board card keeps the status the board gives it, Backlog included.
+        return card && card.status !== "Not set" ? { ...initiative, status: card.status, done: isDoneStatus(card.status) } : initiative;
+      }),
     };
   });
 }

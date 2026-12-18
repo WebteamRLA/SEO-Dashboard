@@ -10,9 +10,10 @@ import { SegmentedControl } from "@/components/data/segmented-control";
 import { StatusBadge, Tag } from "@/components/data/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { allRows } from "@/lib/domain/roadmap-view";
 import { goalAchievement, groupByGoal, kpiText, reviewState, summarizeStrategies } from "@/lib/domain/strategy";
 import { formatDate, formatDateTime, formatMonthShort, formatNumber } from "@/lib/format";
-import type { Strategy } from "@/lib/types";
+import type { Strategy, TaggedInitiatives } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { RoadmapList } from "./roadmap-list";
 import { barKind, Meter, needsStatusBadge, statusTone, type BarKind } from "./roadmap-parts";
@@ -378,11 +379,14 @@ const VIEW_KEY = "rla.roadmap.view";
 
 export function StrategyRoadmap({
   strategies,
+  tagged,
   today,
   projectName,
   projectUrl,
 }: {
   strategies: Strategy[];
+  /** What is tagged "S <strategy>" in Teamwork. */
+  tagged: TaggedInitiatives[];
   today: string;
   /** "SEO Roadmap - RLA". */
   projectName: string;
@@ -422,7 +426,7 @@ export function StrategyRoadmap({
   const summary = summarizeStrategies(strategies);
   const goals = groupByGoal(strategies);
   const overdue = strategies.filter((strategy) => reviewState(strategy.nextReview, today) === "overdue").length;
-  const initiatives = strategies.flatMap((strategy) => strategy.initiatives);
+  const initiatives = allRows(strategies, tagged).map((row) => row.initiative);
   const initiativesDone = initiatives.filter((initiative) => initiative.done).length;
   const primary = goals.filter((group) => /^primary$/i.test(group.priority)).length;
 
@@ -484,7 +488,7 @@ export function StrategyRoadmap({
         {view === "board" ? (
           <StrategyBoard strategies={strategies} onOpen={setOpenId} />
         ) : (
-          <RoadmapList strategies={strategies} today={today} onOpen={setOpenId} />
+          <RoadmapList strategies={strategies} tagged={tagged} today={today} onOpen={setOpenId} />
         )}
       </Panel>
 
